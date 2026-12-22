@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.insight.truckbrasil.render.FilamentSceneRenderer
+import com.insight.truckbrasil.render.TimeOfDay
 import com.insight.truckbrasil.sim.CameraMode
 import com.insight.truckbrasil.sim.TelemetrySnapshot
 
@@ -16,11 +17,13 @@ fun TruckSimScreen(
     telemetry: TelemetrySnapshot,
     fps: Int,
     cameraMode: CameraMode,
+    timeOfDay: TimeOfDay,
     engineRunning: Boolean,
     audioEnabled: Boolean,
     handbrakeOn: Boolean,
     exitHintVisible: Boolean,
     onCycleCamera: () -> Unit,
+    onCycleTimeOfDay: () -> Unit,
     onToggleEngine: () -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHandbrake: () -> Unit,
@@ -43,11 +46,13 @@ fun TruckSimScreen(
             telemetry = telemetry,
             fps = fps,
             cameraMode = cameraMode,
+            timeOfDay = timeOfDay,
             engineRunning = engineRunning,
             audioEnabled = audioEnabled,
             handbrakeOn = handbrakeOn,
             exitHintVisible = exitHintVisible,
             onCycleCamera = onCycleCamera,
+            onCycleTimeOfDay = onCycleTimeOfDay,
             onToggleEngine = onToggleEngine,
             onToggleAudio = onToggleAudio,
             onToggleHandbrake = onToggleHandbrake,

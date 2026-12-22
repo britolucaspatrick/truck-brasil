@@ -24,8 +24,8 @@ data class MeshBuffers(
 }
 
 /**
- * Generates procedural PBR-ready Filament meshes with packed tangent quaternions.
- * Filament lit shaders require valid TANGENTS frames (FLOAT4) and BoundingBox bounds.
+ * Generates procedural PBR-ready Filament meshes with packed tangent quaternions,
+ * explicit white vertex COLOR, and scaled planar/cylindrical UV0 coordinates.
  */
 object ProceduralMeshBuilder {
 
@@ -33,7 +33,9 @@ object ProceduralMeshBuilder {
         engine: Engine,
         width: Float,
         height: Float,
-        depth: Float
+        depth: Float,
+        uvScaleU: Float = 1f,
+        uvScaleV: Float = 1f
     ): MeshBuffers {
         val hx = width * 0.5f
         val hy = height * 0.5f
@@ -41,6 +43,7 @@ object ProceduralMeshBuilder {
 
         data class Face(
             val positions: FloatArray,
+            val uvs: FloatArray,
             val normal: FloatArray,
             val tangent: FloatArray,
             val bitangent: FloatArray
@@ -50,6 +53,7 @@ object ProceduralMeshBuilder {
             // +Z (Front)
             Face(
                 floatArrayOf(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(0f, 0f, 1f),
                 floatArrayOf(1f, 0f, 0f),
                 floatArrayOf(0f, 1f, 0f)
@@ -57,20 +61,23 @@ object ProceduralMeshBuilder {
             // -Z (Back)
             Face(
                 floatArrayOf(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(0f, 0f, -1f),
                 floatArrayOf(-1f, 0f, 0f),
                 floatArrayOf(0f, 1f, 0f)
             ),
-            // +X (Right)
+            // +X (Left)
             Face(
                 floatArrayOf(hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(1f, 0f, 0f),
                 floatArrayOf(0f, 0f, -1f),
                 floatArrayOf(0f, 1f, 0f)
             ),
-            // -X (Left)
+            // -X (Right)
             Face(
                 floatArrayOf(-hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(-1f, 0f, 0f),
                 floatArrayOf(0f, 0f, 1f),
                 floatArrayOf(0f, 1f, 0f)
@@ -78,6 +85,7 @@ object ProceduralMeshBuilder {
             // +Y (Top)
             Face(
                 floatArrayOf(-hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(0f, 1f, 0f),
                 floatArrayOf(1f, 0f, 0f),
                 floatArrayOf(0f, 0f, -1f)
@@ -85,6 +93,7 @@ object ProceduralMeshBuilder {
             // -Y (Bottom)
             Face(
                 floatArrayOf(-hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz),
+                floatArrayOf(0f, 0f, uvScaleU, 0f, uvScaleU, uvScaleV, 0f, uvScaleV),
                 floatArrayOf(0f, -1f, 0f),
                 floatArrayOf(1f, 0f, 0f),
                 floatArrayOf(0f, 0f, 1f)
@@ -96,6 +105,7 @@ object ProceduralMeshBuilder {
 
         val posBuffer = ByteBuffer.allocateDirect(vertexCount * 3 * 4).order(ByteOrder.nativeOrder())
         val tanBuffer = ByteBuffer.allocateDirect(vertexCount * 4 * 4).order(ByteOrder.nativeOrder())
+        val uvBuffer = ByteBuffer.allocateDirect(vertexCount * 2 * 4).order(ByteOrder.nativeOrder())
         val idxBuffer = ByteBuffer.allocateDirect(indexCount * 2).order(ByteOrder.nativeOrder())
         val quat = FloatArray(4)
 
@@ -116,6 +126,9 @@ object ProceduralMeshBuilder {
                 tanBuffer.putFloat(quat[1])
                 tanBuffer.putFloat(quat[2])
                 tanBuffer.putFloat(quat[3])
+
+                uvBuffer.putFloat(face.uvs[v * 2 + 0])
+                uvBuffer.putFloat(face.uvs[v * 2 + 1])
             }
             idxBuffer.putShort((baseVertex + 0).toShort())
             idxBuffer.putShort((baseVertex + 1).toShort())
@@ -127,9 +140,10 @@ object ProceduralMeshBuilder {
         }
         posBuffer.flip()
         tanBuffer.flip()
+        uvBuffer.flip()
         idxBuffer.flip()
 
-        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer)
+        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer, uvBuffer)
 
         val ib = IndexBuffer.Builder()
             .indexCount(indexCount)
@@ -147,22 +161,30 @@ object ProceduralMeshBuilder {
 
     /**
      * Generates a truck tire/wheel cylinder aligned along the local X axis so it matches
-     * Jolt's VehicleConstraint::GetWheelWorldTransform(index, +X, +Y).
+     * Jolt's VehicleConstraint::GetWheelWorldTransform(index, +X, +Y), with outward normals
+     * and cylindrical UV0 mapping for tire tread normal maps.
      */
     fun createWheelCylinder(
         engine: Engine,
         radius: Float,
         width: Float,
-        segments: Int = 18
+        segments: Int = 24
     ): MeshBuffers {
         val hw = width * 0.5f
 
         val positions = ArrayList<Float>()
         val tangents = ArrayList<Float>()
+        val uvs = ArrayList<Float>()
         val indices = ArrayList<Short>()
         val quat = FloatArray(4)
 
-        fun pushVertex(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, tx: Float, ty: Float, tz: Float, bx: Float, by: Float, bz: Float) {
+        fun pushVertex(
+            x: Float, y: Float, z: Float,
+            nx: Float, ny: Float, nz: Float,
+            tx: Float, ty: Float, tz: Float,
+            bx: Float, by: Float, bz: Float,
+            u: Float, v: Float
+        ) {
             positions.add(x)
             positions.add(y)
             positions.add(z)
@@ -171,22 +193,26 @@ object ProceduralMeshBuilder {
             tangents.add(quat[1])
             tangents.add(quat[2])
             tangents.add(quat[3])
+            uvs.add(u)
+            uvs.add(v)
         }
 
-        // Side tread quads.
+        // Side tread quads (outward CCW).
         for (i in 0 until segments) {
             val a0 = (2.0 * PI * i / segments).toFloat()
             val a1 = (2.0 * PI * (i + 1) / segments).toFloat()
+            val u0 = (i.toFloat() / segments) * 4.0f
+            val u1 = ((i + 1).toFloat() / segments) * 4.0f
             val y0 = cos(a0)
             val z0 = sin(a0)
             val y1 = cos(a1)
             val z1 = sin(a1)
-            val base = (positions.size / 3)
+            val base = positions.size / 3
 
-            pushVertex(-hw, y0 * radius, z0 * radius, 0f, y0, z0, 1f, 0f, 0f, 0f, -z0, y0)
-            pushVertex(hw, y0 * radius, z0 * radius, 0f, y0, z0, 1f, 0f, 0f, 0f, -z0, y0)
-            pushVertex(hw, y1 * radius, z1 * radius, 0f, y1, z1, 1f, 0f, 0f, 0f, -z1, y1)
-            pushVertex(-hw, y1 * radius, z1 * radius, 0f, y1, z1, 1f, 0f, 0f, 0f, -z1, y1)
+            pushVertex(-hw, y0 * radius, z0 * radius, 0f, y0, z0, 0f, -z0, y0, 1f, 0f, 0f, u0, 0f)
+            pushVertex(hw, y0 * radius, z0 * radius, 0f, y0, z0, 0f, -z0, y0, 1f, 0f, 0f, u0, 1f)
+            pushVertex(hw, y1 * radius, z1 * radius, 0f, y1, z1, 0f, -z1, y1, 1f, 0f, 0f, u1, 1f)
+            pushVertex(-hw, y1 * radius, z1 * radius, 0f, y1, z1, 0f, -z1, y1, 1f, 0f, 0f, u1, 0f)
 
             indices.add((base + 0).toShort())
             indices.add((base + 2).toShort())
@@ -196,16 +222,18 @@ object ProceduralMeshBuilder {
             indices.add((base + 2).toShort())
         }
 
-        // Right (+X) and Left (-X) hub caps.
+        // +X and -X sidewalls/caps (outward CCW).
         for (side in intArrayOf(1, -1)) {
             val sx = hw * side
             val nx = side.toFloat()
             val centerIndex = positions.size / 3
-            pushVertex(sx, 0f, 0f, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx)
+            pushVertex(sx, 0f, 0f, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx, 0.5f, 0.5f)
 
             for (i in 0 until segments) {
                 val a = (2.0 * PI * i / segments).toFloat()
-                pushVertex(sx, cos(a) * radius, sin(a) * radius, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx)
+                val cy = cos(a)
+                val cz = sin(a)
+                pushVertex(sx, cy * radius, cz * radius, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx, 0.5f + cy * 0.45f, 0.5f + cz * 0.45f)
             }
 
             for (i in 0 until segments) {
@@ -222,6 +250,103 @@ object ProceduralMeshBuilder {
             }
         }
 
+        return finalizeMesh(engine, positions, tangents, uvs, indices, Box(0f, 0f, 0f, hw, radius, radius))
+    }
+
+    /**
+     * Generates a vertical cylinder aligned along local +Y (exhaust stacks, tree trunks, posts).
+     */
+    fun createCylinderY(
+        engine: Engine,
+        radius: Float,
+        height: Float,
+        segments: Int = 16
+    ): MeshBuffers {
+        val hh = height * 0.5f
+        val positions = ArrayList<Float>()
+        val tangents = ArrayList<Float>()
+        val uvs = ArrayList<Float>()
+        val indices = ArrayList<Short>()
+        val quat = FloatArray(4)
+
+        fun pushVertex(
+            x: Float, y: Float, z: Float,
+            nx: Float, ny: Float, nz: Float,
+            tx: Float, ty: Float, tz: Float,
+            bx: Float, by: Float, bz: Float,
+            u: Float, v: Float
+        ) {
+            positions.add(x)
+            positions.add(y)
+            positions.add(z)
+            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
+            tangents.add(quat[0])
+            tangents.add(quat[1])
+            tangents.add(quat[2])
+            tangents.add(quat[3])
+            uvs.add(u)
+            uvs.add(v)
+        }
+
+        for (i in 0 until segments) {
+            val a0 = (2.0 * PI * i / segments).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / segments).toFloat()
+            val x0 = cos(a0)
+            val z0 = sin(a0)
+            val x1 = cos(a1)
+            val z1 = sin(a1)
+            val u0 = i.toFloat() / segments
+            val u1 = (i + 1).toFloat() / segments
+            val base = positions.size / 3
+
+            pushVertex(x0 * radius, -hh, z0 * radius, x0, 0f, z0, -z0, 0f, x0, 0f, 1f, 0f, u0, 0f)
+            pushVertex(x1 * radius, -hh, z1 * radius, x1, 0f, z1, -z1, 0f, x1, 0f, 1f, 0f, u1, 0f)
+            pushVertex(x1 * radius, hh, z1 * radius, x1, 0f, z1, -z1, 0f, x1, 0f, 1f, 0f, u1, 1f)
+            pushVertex(x0 * radius, hh, z0 * radius, x0, 0f, z0, -z0, 0f, x0, 0f, 1f, 0f, u0, 1f)
+
+            indices.add((base + 0).toShort())
+            indices.add((base + 2).toShort())
+            indices.add((base + 1).toShort())
+            indices.add((base + 0).toShort())
+            indices.add((base + 3).toShort())
+            indices.add((base + 2).toShort())
+        }
+
+        // Top and bottom caps.
+        for (side in intArrayOf(1, -1)) {
+            val sy = hh * side
+            val ny = side.toFloat()
+            val center = positions.size / 3
+            pushVertex(0f, sy, 0f, 0f, ny, 0f, 1f, 0f, 0f, 0f, 0f, -ny, 0.5f, 0.5f)
+            for (i in 0 until segments) {
+                val a = (2.0 * PI * i / segments).toFloat()
+                pushVertex(cos(a) * radius, sy, sin(a) * radius, 0f, ny, 0f, 1f, 0f, 0f, 0f, 0f, -ny, 0.5f, 0.5f)
+            }
+            for (i in 0 until segments) {
+                val next = (i + 1) % segments
+                if (side > 0) {
+                    indices.add(center.toShort())
+                    indices.add((center + 1 + next).toShort())
+                    indices.add((center + 1 + i).toShort())
+                } else {
+                    indices.add(center.toShort())
+                    indices.add((center + 1 + i).toShort())
+                    indices.add((center + 1 + next).toShort())
+                }
+            }
+        }
+
+        return finalizeMesh(engine, positions, tangents, uvs, indices, Box(0f, 0f, 0f, radius, hh, radius))
+    }
+
+    private fun finalizeMesh(
+        engine: Engine,
+        positions: List<Float>,
+        tangents: List<Float>,
+        uvs: List<Float>,
+        indices: List<Short>,
+        boundingBox: Box
+    ): MeshBuffers {
         val vertexCount = positions.size / 3
         val indexCount = indices.size
 
@@ -233,48 +358,41 @@ object ProceduralMeshBuilder {
         tangents.forEach { tanBuffer.putFloat(it) }
         tanBuffer.flip()
 
+        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
+        uvs.forEach { uvBuffer.putFloat(it) }
+        uvBuffer.flip()
+
         val idxBuffer = ByteBuffer.allocateDirect(indexCount * 2).order(ByteOrder.nativeOrder())
         indices.forEach { idxBuffer.putShort(it) }
         idxBuffer.flip()
 
-        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer)
-
+        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer, uvBuffer)
         val ib = IndexBuffer.Builder()
             .indexCount(indexCount)
             .bufferType(IndexBuffer.Builder.IndexType.USHORT)
             .build(engine)
         ib.setBuffer(engine, idxBuffer)
 
-        return MeshBuffers(
-            vertexBuffer = vb,
-            indexBuffer = ib,
-            indexCount = indexCount,
-            boundingBox = Box(0f, 0f, 0f, hw, radius, radius)
-        )
+        return MeshBuffers(vb, ib, indexCount, boundingBox)
     }
 
     /**
-     * Filament's gltfio UbershaderProvider material declares `requires : [ uv0, uv1, color ]`
+     * Filament's gltfio UbershaderProvider declares `requires : [ uv0, uv1, color ]`
      * and multiplies `material.baseColor *= getColor()`. Supplying an explicit white COLOR
-     * buffer (plus UV0) ensures `getColor()` evaluates to (1,1,1,1) instead of black (0,0,0).
+     * buffer (plus real UV0) ensures PBR colors and tiled normal/albedo maps render properly.
      */
     private fun buildLitVertexBuffer(
         engine: Engine,
         vertexCount: Int,
         posBuffer: ByteBuffer,
-        tanBuffer: ByteBuffer
+        tanBuffer: ByteBuffer,
+        uvBuffer: ByteBuffer
     ): VertexBuffer {
         val colorBuffer = ByteBuffer.allocateDirect(vertexCount * 4).order(ByteOrder.nativeOrder())
         for (i in 0 until vertexCount * 4) {
             colorBuffer.put(0xFF.toByte())
         }
         colorBuffer.flip()
-
-        val uvBuffer = ByteBuffer.allocateDirect(vertexCount * 2 * 4).order(ByteOrder.nativeOrder())
-        for (i in 0 until vertexCount * 2) {
-            uvBuffer.putFloat(0f)
-        }
-        uvBuffer.flip()
 
         val vb = VertexBuffer.Builder()
             .vertexCount(vertexCount)

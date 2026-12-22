@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.insight.truckbrasil.render.TimeOfDay
 import com.insight.truckbrasil.sim.CameraMode
 import com.insight.truckbrasil.sim.TelemetrySnapshot
 import com.insight.truckbrasil.ui.theme.AccentAmber
@@ -51,11 +52,13 @@ fun HudOverlay(
     telemetry: TelemetrySnapshot,
     fps: Int,
     cameraMode: CameraMode,
+    timeOfDay: TimeOfDay,
     engineRunning: Boolean,
     audioEnabled: Boolean,
     handbrakeOn: Boolean,
     exitHintVisible: Boolean,
     onCycleCamera: () -> Unit,
+    onCycleTimeOfDay: () -> Unit,
     onToggleEngine: () -> Unit,
     onToggleAudio: () -> Unit,
     onToggleHandbrake: () -> Unit,
@@ -98,6 +101,12 @@ fun HudOverlay(
                     )
                 }
 
+                HudActionButton(
+                    label = timeOfDay.label,
+                    active = timeOfDay != TimeOfDay.DAY,
+                    activeColor = AccentAmber,
+                    onClick = onCycleTimeOfDay
+                )
                 HudActionButton(
                     label = cameraMode.label,
                     active = false,

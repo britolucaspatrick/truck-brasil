@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.insight.truckbrasil.data.PreferencesRepository
 import com.insight.truckbrasil.render.FilamentSceneRenderer
+import com.insight.truckbrasil.render.TimeOfDay
 import com.insight.truckbrasil.sim.CameraMode
 import com.insight.truckbrasil.sim.NativeSimBridge
 import com.insight.truckbrasil.sim.TelemetrySnapshot
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var telemetryState by mutableStateOf(TelemetrySnapshot())
     private var fpsState by mutableIntStateOf(0)
     private var cameraModeState by mutableStateOf(CameraMode.CHASE)
+    private var timeOfDayState by mutableStateOf(TimeOfDay.DAY)
     private var audioEnabledState by mutableStateOf(true)
     private var handbrakeState by mutableStateOf(false)
     private var engineRunningState by mutableStateOf(true)
@@ -71,7 +73,9 @@ class MainActivity : ComponentActivity() {
             val saved = preferencesRepository.preferences.first()
             audioEnabledState = saved.audioEnabled
             cameraModeState = saved.cameraMode
+            timeOfDayState = saved.timeOfDay
             sceneRenderer.cameraMode = saved.cameraMode
+            sceneRenderer.setTimeOfDay(saved.timeOfDay)
             simBridge.setAudioEnabled(saved.audioEnabled)
         }
 
@@ -104,6 +108,7 @@ class MainActivity : ComponentActivity() {
                     telemetry = telemetryState,
                     fps = fpsState,
                     cameraMode = cameraModeState,
+                    timeOfDay = timeOfDayState,
                     engineRunning = engineRunningState,
                     audioEnabled = audioEnabledState,
                     handbrakeOn = handbrakeState,
@@ -113,6 +118,12 @@ class MainActivity : ComponentActivity() {
                         cameraModeState = next
                         sceneRenderer.cameraMode = next
                         lifecycleScope.launch { preferencesRepository.setCameraMode(next) }
+                    },
+                    onCycleTimeOfDay = {
+                        val next = timeOfDayState.next()
+                        timeOfDayState = next
+                        sceneRenderer.setTimeOfDay(next)
+                        lifecycleScope.launch { preferencesRepository.setTimeOfDay(next) }
                     },
                     onToggleEngine = {
                         engineRunningState = !engineRunningState
@@ -231,6 +242,15 @@ class MainActivity : ComponentActivity() {
                 if (event.repeatCount == 0) {
                     engineRunningState = !engineRunningState
                     pushVehicleInput()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_T -> {
+                if (event.repeatCount == 0) {
+                    val next = timeOfDayState.next()
+                    timeOfDayState = next
+                    sceneRenderer.setTimeOfDay(next)
+                    lifecycleScope.launch { preferencesRepository.setTimeOfDay(next) }
                 }
                 return true
             }
