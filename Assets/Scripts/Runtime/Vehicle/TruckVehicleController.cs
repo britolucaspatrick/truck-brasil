@@ -16,6 +16,8 @@ namespace TruckBrasil.Vehicle
 
         [Header("Vehicle Dynamics & Air Brakes")]
         [SerializeField] private float m_maxSteeringAngle = 32f;
+        [SerializeField] private float m_brakeForce = 8000f;
+        [SerializeField] private float m_drag = 0.05f;
         [SerializeField] private float m_serviceBrakeForce = 12000f;
         [SerializeField] private float m_parkingBrakeForce = 20000f;
         [SerializeField] private float m_aerodynamicDrag = 0.4f;
@@ -46,7 +48,7 @@ namespace TruckBrasil.Vehicle
         {
             m_rb = GetComponent<Rigidbody>();
             m_rb.mass = 14500f; // 14.5 tons realistic heavy 6x4 truck
-            m_rb.linearDamping = 0.05f;
+            m_rb.linearDamping = m_drag;
             m_rb.angularDamping = 1.5f;
             m_currentRpm = m_idleRpm;
             m_currentGear = 1;
