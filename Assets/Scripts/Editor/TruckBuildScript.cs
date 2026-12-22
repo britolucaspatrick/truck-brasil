@@ -2,6 +2,8 @@
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEditor.SceneManagement;
 using System.IO;
 using System.Collections.Generic;
 
@@ -12,23 +14,28 @@ namespace TruckBrasil.Editor
         [MenuItem("Truck Brasil/Build Android APK")]
         public static void BuildAndroid()
         {
-            List<string> scenes = new List<string>();
-            foreach (var scene in EditorBuildSettings.scenes)
+            if (!Directory.Exists("Assets/Scenes"))
             {
-                if (scene.enabled)
-                {
-                    scenes.Add(scene.path);
-                }
+                Directory.CreateDirectory("Assets/Scenes");
             }
 
-            if (scenes.Count == 0)
+            string scenePath = "Assets/Scenes/MainScene.unity";
+            if (!File.Exists(scenePath))
             {
-                string[] guids = AssetDatabase.FindAssets("t:Scene", new[] { "Assets/Scenes" });
-                foreach (string guid in guids)
-                {
-                    string path = AssetDatabase.GUIDToAssetPath(guid);
-                    scenes.Add(path);
-                }
+                var newScene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+                EditorSceneManager.SaveScene(newScene, scenePath);
+            }
+
+            List<EditorBuildSettingsScene> buildScenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            bool found = false;
+            foreach (var bs in buildScenes)
+            {
+                if (bs.path == scenePath) { found = true; break; }
+            }
+            if (!found)
+            {
+                buildScenes.Add(new EditorBuildSettingsScene(scenePath, true));
+                EditorBuildSettings.scenes = buildScenes.ToArray();
             }
 
             string buildDir = "Builds";
@@ -38,7 +45,7 @@ namespace TruckBrasil.Editor
             }
 
             BuildPlayerOptions buildPlayerOptions = new BuildPlayerOptions();
-            buildPlayerOptions.scenes = scenes.ToArray();
+            buildPlayerOptions.scenes = new[] { scenePath };
             buildPlayerOptions.locationPathName = Path.Combine(buildDir, "TruckBrasil.apk");
             buildPlayerOptions.target = BuildTarget.Android;
             buildPlayerOptions.options = BuildOptions.None;
@@ -53,10 +60,18 @@ namespace TruckBrasil.Editor
             if (summary.result == BuildResult.Succeeded)
             {
                 Debug.Log($"[TruckBrasil] Build succeeded: {summary.totalSize} bytes at {buildPlayerOptions.locationPathName}");
+                if (Application.isBatchMode)
+                {
+                    EditorApplication.Exit(0);
+                }
             }
             else
             {
                 Debug.LogError($"[TruckBrasil] Build failed: {summary.result}");
+                if (Application.isBatchMode)
+                {
+                    EditorApplication.Exit(1);
+                }
             }
         }
     }
