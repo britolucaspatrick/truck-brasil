@@ -1,50 +1,40 @@
 # Truck Brasil
 
-Simulador 3D realista de caminhões nas rodovias brasileiras, desenvolvido **100% nativo para Android** (`com.insight.truckbrasil`, `minSdk 26`).
+Simulador 3D realista de caminhões nas rodovias brasileiras, desenvolvido em **Unity 6** (`6000.0.41f1`) com otimização para **alta qualidade no Emulador Android** (`minSdk 26`).
 
-## Stack da Fase 1
+## Stack Tecnológica (Unity 6)
 
-| Camada | Tecnologia | Versão |
+| Camada | Tecnologia | Versão / Descrição |
 | :--- | :--- | :--- |
-| Linguagens | Kotlin + C++20 (NDK `27.1.12297006`) | Kotlin `2.4.21` |
-| UI / HUD | Jetpack Compose + Material 3 + DataStore | Compose BOM `2025.05.00` |
-| Renderização 3D PBR | Google Filament (Vulkan + fallback OpenGL ES 3.0) | `1.82.0` |
-| Física Veicular | Jolt Physics (`WheeledVehicleController`, 6x4, 12 marchas) | `v5.7.0` |
-| ECS | EnTT | `v3.16.0` |
-| Áudio Baixa Latência | Oboe (via Prefab, atrás da interface `AudioEngine`) | `1.11.2` |
-| Suporte a Controles | Android Game Controller (`games-controller`) | `2.0.2` |
+| Engine | Unity 6 | `6000.0.41f1` (C# / .NET 9) |
+| Renderização 3D | Universal Render Pipeline (URP) | PBR, HDR, MSAA 4x, Cascaded Shadows |
+| Física Veicular | Rigidbody / Custom Truck Physics | 6x4 drivetrain, 12 marchas, suspensão |
+| Geração de Rodovia | Unity Splines | Curva determinística BR-116 Serra (`HighwaySpline`) |
+| Iluminação / Clima | HDRI Skyboxes & Light Manager | Dia, Tarde (Sunset) e Noite (`TimeOfDayManager`) |
+| UI / HUD | Unity UI / UGUI / TextMeshPro | Telemetria em tempo real e controles táteis |
+| Áudio | Unity AudioSource / DSP | Síntese de motor diesel modulada por RPM |
 
-> **Nota sobre áudio:** o backend atual utiliza **Oboe** puro (open-source, síntese em tempo real de motor diesel 6 cilindros + descarga de freio a ar). A interface `AudioEngine` em C++ foi projetada para permitir plugar **FMOD** na Fase 3 sem alterar física ou simulação.
+## Requisitos de Desenvolvimento
 
-## Requisitos de Build
+- **Unity 6 (v6000.0.41f1)** instalado via Unity Hub.
+- **Android Build Support** (SDK, NDK e OpenJDK inclusos via Unity Editor).
+- Suporte a arquiteturas **ARM64** e **x86_64** (para emuladores Android de alta performance).
 
-- **JDK 17** (`JAVA_HOME` apontando para JDK 17)
-- **Android SDK** com:
-  - `platforms/android-36`
-  - `build-tools/36.0.0`
-  - `ndk/27.1.12297006`
-  - `cmake/3.22.1`
-- Acesso à internet na primeira compilação para baixar `JoltPhysics v5.7.0` e `EnTT v3.16.0` via CMake `FetchContent`.
+## Como Executar e Testar
 
-## Como Compilar e Testar
-
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-No Windows PowerShell:
-
-```powershell
-.\gradlew.bat testDebugUnitTest assembleDebug
-```
-
-O APK de debug é gerado em `app/build/outputs/apk/debug/app-debug.apk`.
+1. Abra o projeto na **Unity 6**.
+2. Abra a cena principal em `Assets/Scenes/`.
+3. Pressione **Play** no Editor Unity para testar (Controles: `WASD`/`Setas` para dirigir, `E`/`Q` para marchas, `C` para alternar câmera, `T` para alternar clima).
+4. Para gerar o APK Android com alta qualidade para emulador/dispositivo:
+   - **File > Build Settings > Android**
+   - Selecione arquitetura `ARM64` ou `x86_64`
+   - Clique em **Build & Run**.
 
 ## Roadmap
 
-1. **Fase 1 (Atual) — Fundação Nativa:** Filament PBR + Jolt Physics 6x4 + EnTT + Oboe + HUD Compose + DataStore.
-2. **Fase 2 — Física Avançada:** quinta-roda articulada (`SixDOFConstraint`), carreta/bitrem/rodotrem, curva real de torque diesel e eixo erguível.
-3. **Fase 3 — Imersão de Cabine:** modelo `.glb` detalhado via Blender, volante 900°, retrovisores render-to-texture, ciclo dia/noite, chuva e áudio avançado (Oboe DSP ou FMOD).
-4. **Fase 4 — Rodovia Brasileira:** streaming por *chunks* com *Floating Origin*, sinalização DNIT/Mercosul, pedágios, postos, balanças e tráfego IA.
+1. **Fase 1 (Atual) — Fundação Unity 6:** URP PBR + Física de Caminhão 6x4 + Splines BR-116 + Sistema de Clima e HUD.
+2. **Fase 2 — Física Avançada:** Quinta-roda articulada, carretas (bitrem/rodotrem), curva real de torque diesel e eixo erguível.
+3. **Fase 3 — Imersão de Cabine:** Modelos `.glb` detalhados, volante 900°, retrovisores render-to-texture e áudio avançado.
+4. **Fase 4 — Rodovia Brasileira:** Streaming por *chunks*, sinalização DNIT/Mercosul, pedágios, postos e tráfego IA.
 
-Mais detalhes técnicos em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Mais detalhes técnicos em [docs/UNITY_EMULATOR_GUIDE.md](docs/UNITY_EMULATOR_GUIDE.md).
