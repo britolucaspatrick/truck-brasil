@@ -1,0 +1,269 @@
+package com.insight.truckbrasil.render
+
+import com.google.android.filament.Box
+import com.google.android.filament.Engine
+import com.google.android.filament.IndexBuffer
+import com.google.android.filament.MathUtils
+import com.google.android.filament.VertexBuffer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class MeshBuffers(
+    val vertexBuffer: VertexBuffer,
+    val indexBuffer: IndexBuffer,
+    val indexCount: Int,
+    val boundingBox: Box
+) {
+    fun destroy(engine: Engine) {
+        engine.destroyVertexBuffer(vertexBuffer)
+        engine.destroyIndexBuffer(indexBuffer)
+    }
+}
+
+/**
+ * Generates procedural PBR-ready Filament meshes with packed tangent quaternions.
+ * Filament lit shaders require valid TANGENTS frames (FLOAT4) and BoundingBox bounds.
+ */
+object ProceduralMeshBuilder {
+
+    fun createBox(
+        engine: Engine,
+        width: Float,
+        height: Float,
+        depth: Float
+    ): MeshBuffers {
+        val hx = width * 0.5f
+        val hy = height * 0.5f
+        val hz = depth * 0.5f
+
+        data class Face(
+            val positions: FloatArray,
+            val normal: FloatArray,
+            val tangent: FloatArray,
+            val bitangent: FloatArray
+        )
+
+        val faces = listOf(
+            // +Z (Front)
+            Face(
+                floatArrayOf(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz),
+                floatArrayOf(0f, 0f, 1f),
+                floatArrayOf(1f, 0f, 0f),
+                floatArrayOf(0f, 1f, 0f)
+            ),
+            // -Z (Back)
+            Face(
+                floatArrayOf(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz),
+                floatArrayOf(0f, 0f, -1f),
+                floatArrayOf(-1f, 0f, 0f),
+                floatArrayOf(0f, 1f, 0f)
+            ),
+            // +X (Right)
+            Face(
+                floatArrayOf(hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz),
+                floatArrayOf(1f, 0f, 0f),
+                floatArrayOf(0f, 0f, -1f),
+                floatArrayOf(0f, 1f, 0f)
+            ),
+            // -X (Left)
+            Face(
+                floatArrayOf(-hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz),
+                floatArrayOf(-1f, 0f, 0f),
+                floatArrayOf(0f, 0f, 1f),
+                floatArrayOf(0f, 1f, 0f)
+            ),
+            // +Y (Top)
+            Face(
+                floatArrayOf(-hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz),
+                floatArrayOf(0f, 1f, 0f),
+                floatArrayOf(1f, 0f, 0f),
+                floatArrayOf(0f, 0f, -1f)
+            ),
+            // -Y (Bottom)
+            Face(
+                floatArrayOf(-hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz),
+                floatArrayOf(0f, -1f, 0f),
+                floatArrayOf(1f, 0f, 0f),
+                floatArrayOf(0f, 0f, 1f)
+            )
+        )
+
+        val vertexCount = faces.size * 4
+        val indexCount = faces.size * 6
+
+        val posBuffer = ByteBuffer.allocateDirect(vertexCount * 3 * 4).order(ByteOrder.nativeOrder())
+        val tanBuffer = ByteBuffer.allocateDirect(vertexCount * 4 * 4).order(ByteOrder.nativeOrder())
+        val idxBuffer = ByteBuffer.allocateDirect(indexCount * 2).order(ByteOrder.nativeOrder())
+        val quat = FloatArray(4)
+
+        var baseVertex = 0
+        for (face in faces) {
+            MathUtils.packTangentFrame(
+                face.tangent[0], face.tangent[1], face.tangent[2],
+                face.bitangent[0], face.bitangent[1], face.bitangent[2],
+                face.normal[0], face.normal[1], face.normal[2],
+                quat
+            )
+            for (v in 0 until 4) {
+                posBuffer.putFloat(face.positions[v * 3 + 0])
+                posBuffer.putFloat(face.positions[v * 3 + 1])
+                posBuffer.putFloat(face.positions[v * 3 + 2])
+
+                tanBuffer.putFloat(quat[0])
+                tanBuffer.putFloat(quat[1])
+                tanBuffer.putFloat(quat[2])
+                tanBuffer.putFloat(quat[3])
+            }
+            idxBuffer.putShort((baseVertex + 0).toShort())
+            idxBuffer.putShort((baseVertex + 1).toShort())
+            idxBuffer.putShort((baseVertex + 2).toShort())
+            idxBuffer.putShort((baseVertex + 0).toShort())
+            idxBuffer.putShort((baseVertex + 2).toShort())
+            idxBuffer.putShort((baseVertex + 3).toShort())
+            baseVertex += 4
+        }
+        posBuffer.flip()
+        tanBuffer.flip()
+        idxBuffer.flip()
+
+        val vb = VertexBuffer.Builder()
+            .vertexCount(vertexCount)
+            .bufferCount(2)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            .build(engine)
+        vb.setBufferAt(engine, 0, posBuffer)
+        vb.setBufferAt(engine, 1, tanBuffer)
+
+        val ib = IndexBuffer.Builder()
+            .indexCount(indexCount)
+            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+            .build(engine)
+        ib.setBuffer(engine, idxBuffer)
+
+        return MeshBuffers(
+            vertexBuffer = vb,
+            indexBuffer = ib,
+            indexCount = indexCount,
+            boundingBox = Box(0f, 0f, 0f, hx, hy, hz)
+        )
+    }
+
+    /**
+     * Generates a truck tire/wheel cylinder aligned along the local X axis so it matches
+     * Jolt's VehicleConstraint::GetWheelWorldTransform(index, +X, +Y).
+     */
+    fun createWheelCylinder(
+        engine: Engine,
+        radius: Float,
+        width: Float,
+        segments: Int = 18
+    ): MeshBuffers {
+        val hw = width * 0.5f
+
+        val positions = ArrayList<Float>()
+        val tangents = ArrayList<Float>()
+        val indices = ArrayList<Short>()
+        val quat = FloatArray(4)
+
+        fun pushVertex(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, tx: Float, ty: Float, tz: Float, bx: Float, by: Float, bz: Float) {
+            positions.add(x)
+            positions.add(y)
+            positions.add(z)
+            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
+            tangents.add(quat[0])
+            tangents.add(quat[1])
+            tangents.add(quat[2])
+            tangents.add(quat[3])
+        }
+
+        // Side tread quads.
+        for (i in 0 until segments) {
+            val a0 = (2.0 * PI * i / segments).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / segments).toFloat()
+            val y0 = cos(a0)
+            val z0 = sin(a0)
+            val y1 = cos(a1)
+            val z1 = sin(a1)
+            val base = (positions.size / 3)
+
+            pushVertex(-hw, y0 * radius, z0 * radius, 0f, y0, z0, 1f, 0f, 0f, 0f, -z0, y0)
+            pushVertex(hw, y0 * radius, z0 * radius, 0f, y0, z0, 1f, 0f, 0f, 0f, -z0, y0)
+            pushVertex(hw, y1 * radius, z1 * radius, 0f, y1, z1, 1f, 0f, 0f, 0f, -z1, y1)
+            pushVertex(-hw, y1 * radius, z1 * radius, 0f, y1, z1, 1f, 0f, 0f, 0f, -z1, y1)
+
+            indices.add((base + 0).toShort())
+            indices.add((base + 1).toShort())
+            indices.add((base + 2).toShort())
+            indices.add((base + 0).toShort())
+            indices.add((base + 2).toShort())
+            indices.add((base + 3).toShort())
+        }
+
+        // Right (+X) and Left (-X) hub caps.
+        for (side in intArrayOf(1, -1)) {
+            val sx = hw * side
+            val nx = side.toFloat()
+            val centerIndex = positions.size / 3
+            pushVertex(sx, 0f, 0f, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx)
+
+            for (i in 0 until segments) {
+                val a = (2.0 * PI * i / segments).toFloat()
+                pushVertex(sx, cos(a) * radius, sin(a) * radius, nx, 0f, 0f, 0f, 1f, 0f, 0f, 0f, nx)
+            }
+
+            for (i in 0 until segments) {
+                val next = (i + 1) % segments
+                if (side > 0) {
+                    indices.add(centerIndex.toShort())
+                    indices.add((centerIndex + 1 + next).toShort())
+                    indices.add((centerIndex + 1 + i).toShort())
+                } else {
+                    indices.add(centerIndex.toShort())
+                    indices.add((centerIndex + 1 + i).toShort())
+                    indices.add((centerIndex + 1 + next).toShort())
+                }
+            }
+        }
+
+        val vertexCount = positions.size / 3
+        val indexCount = indices.size
+
+        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
+        positions.forEach { posBuffer.putFloat(it) }
+        posBuffer.flip()
+
+        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
+        tangents.forEach { tanBuffer.putFloat(it) }
+        tanBuffer.flip()
+
+        val idxBuffer = ByteBuffer.allocateDirect(indexCount * 2).order(ByteOrder.nativeOrder())
+        indices.forEach { idxBuffer.putShort(it) }
+        idxBuffer.flip()
+
+        val vb = VertexBuffer.Builder()
+            .vertexCount(vertexCount)
+            .bufferCount(2)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            .build(engine)
+        vb.setBufferAt(engine, 0, posBuffer)
+        vb.setBufferAt(engine, 1, tanBuffer)
+
+        val ib = IndexBuffer.Builder()
+            .indexCount(indexCount)
+            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+            .build(engine)
+        ib.setBuffer(engine, idxBuffer)
+
+        return MeshBuffers(
+            vertexBuffer = vb,
+            indexBuffer = ib,
+            indexCount = indexCount,
+            boundingBox = Box(0f, 0f, 0f, hw, radius, radius)
+        )
+    }
+}
