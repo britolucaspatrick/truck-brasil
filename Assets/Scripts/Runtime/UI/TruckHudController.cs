@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using TruckBrasil.Core;
 using TruckBrasil.Vehicle;
 using TruckBrasil.Camera;
@@ -17,9 +16,9 @@ namespace TruckBrasil.UI
         [SerializeField] private TimeOfDayManager m_timeOfDayManager;
 
         [Header("UI Elements")]
-        [SerializeField] private TextMeshProUGUI m_speedText;
-        [SerializeField] private TextMeshProUGUI m_rpmText;
-        [SerializeField] private TextMeshProUGUI m_gearText;
+        [SerializeField] private Text m_speedText;
+        [SerializeField] private Text m_rpmText;
+        [SerializeField] private Text m_gearText;
         [SerializeField] private Button m_cameraButton;
         [SerializeField] private Button m_timeButton;
         [SerializeField] private Button m_steeringModeButton;
