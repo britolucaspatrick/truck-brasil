@@ -3,6 +3,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TruckBrasil.Vehicle;
 using TruckBrasil.Camera;
 using TruckBrasil.Environment;
@@ -24,6 +25,11 @@ namespace TruckBrasil.Editor
             }
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // 0. EventSystem for UI Input & Button Clicks
+            GameObject eventSystemObj = new GameObject("EventSystem");
+            eventSystemObj.AddComponent<EventSystem>();
+            eventSystemObj.AddComponent<StandaloneInputModule>();
 
             // 1. Realistic Directional Light & TimeOfDay
             GameObject lightObj = new GameObject("Sun_DirectionalLight");
@@ -50,32 +56,25 @@ namespace TruckBrasil.Editor
             truckObj.AddComponent<TruckAudioManager>();
             TruckInput truckInput = truckObj.AddComponent<TruckInput>();
 
+            // URP Material for truck primitives (prevents magenta/pink shaders)
+            Material urpMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+            {
+                color = new Color(0.15f, 0.35f, 0.7f) // Blue truck body
+            };
+
             // Detailed Realistic Cabover Truck 3D hierarchy
-            GameObject chassis = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            chassis.name = "Chassis_Frame";
-            chassis.transform.parent = truckObj.transform;
-            chassis.transform.localScale = new Vector3(2.4f, 0.6f, 8.5f);
-            chassis.transform.localPosition = new Vector3(0f, 0.5f, 0f);
-
-            GameObject cab = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            cab.name = "Cab_Interior";
-            cab.transform.parent = truckObj.transform;
-            cab.transform.localScale = new Vector3(2.4f, 2.8f, 3.2f);
-            cab.transform.localPosition = new Vector3(0f, 2.2f, 2.0f);
-
-            GameObject grill = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            grill.name = "Front_Grill";
-            grill.transform.parent = truckObj.transform;
-            grill.transform.localScale = new Vector3(2.2f, 1.8f, 0.4f);
-            grill.transform.localPosition = new Vector3(0f, 1.6f, 3.7f);
+            GameObject chassis = CreatePrimitivePart(truckObj.transform, "Chassis_Frame", PrimitiveType.Cube, new Vector3(2.4f, 0.6f, 8.5f), new Vector3(0f, 0.5f, 0f), urpMaterial);
+            GameObject cab = CreatePrimitivePart(truckObj.transform, "Cab_Interior", PrimitiveType.Cube, new Vector3(2.4f, 2.8f, 3.2f), new Vector3(0f, 2.2f, 2.0f), urpMaterial);
+            GameObject grill = CreatePrimitivePart(truckObj.transform, "Front_Grill", PrimitiveType.Cube, new Vector3(2.2f, 1.8f, 0.4f), new Vector3(0f, 1.6f, 3.7f), urpMaterial);
 
             // Dual Rear Axles (6x4)
-            CreateWheel(truckObj.transform, "Wheel_FrontL", new Vector3(-1.25f, 0.6f, 2.8f));
-            CreateWheel(truckObj.transform, "Wheel_FrontR", new Vector3(1.25f, 0.6f, 2.8f));
-            CreateWheel(truckObj.transform, "Wheel_Rear1L", new Vector3(-1.25f, 0.6f, -1.5f));
-            CreateWheel(truckObj.transform, "Wheel_Rear1R", new Vector3(1.25f, 0.6f, -1.5f));
-            CreateWheel(truckObj.transform, "Wheel_Rear2L", new Vector3(-1.25f, 0.6f, -2.8f));
-            CreateWheel(truckObj.transform, "Wheel_Rear2R", new Vector3(1.25f, 0.6f, -2.8f));
+            Material tireMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit")) { color = Color.black };
+            CreateWheel(truckObj.transform, "Wheel_FrontL", new Vector3(-1.25f, 0.6f, 2.8f), tireMaterial);
+            CreateWheel(truckObj.transform, "Wheel_FrontR", new Vector3(1.25f, 0.6f, 2.8f), tireMaterial);
+            CreateWheel(truckObj.transform, "Wheel_Rear1L", new Vector3(-1.25f, 0.6f, -1.5f), tireMaterial);
+            CreateWheel(truckObj.transform, "Wheel_Rear1R", new Vector3(1.25f, 0.6f, -1.5f), tireMaterial);
+            CreateWheel(truckObj.transform, "Wheel_Rear2L", new Vector3(-1.25f, 0.6f, -2.8f), tireMaterial);
+            CreateWheel(truckObj.transform, "Wheel_Rear2R", new Vector3(1.25f, 0.6f, -2.8f), tireMaterial);
 
             // 4. Main Camera & Smooth Cinematic Camera Controller
             GameObject camObj = new GameObject("Main Camera");
@@ -100,27 +99,42 @@ namespace TruckBrasil.Editor
             GameObject panelObj = new GameObject("DashboardPanel");
             panelObj.transform.parent = canvasObj.transform;
             Image panelImg = panelObj.AddComponent<Image>();
-            panelImg.color = new Color(0.08f, 0.08f, 0.08f, 0.85f);
+            panelImg.color = new Color(0.08f, 0.08f, 0.08f, 0.90f);
             RectTransform panelRt = panelObj.GetComponent<RectTransform>();
             panelRt.anchorMin = new Vector2(0f, 0f);
-            panelRt.anchorMax = new Vector2(1f, 0.18f);
+            panelRt.anchorMax = new Vector2(1f, 0.2f);
             panelRt.sizeDelta = Vector2.zero;
 
             // Telemetry Texts
-            GameObject speedObj = CreateText(panelObj.transform, "SpeedText", "0 km/h", new Vector2(80, 40), 42, TextAnchor.MiddleLeft);
-            GameObject rpmObj = CreateText(panelObj.transform, "RpmText", "600 RPM", new Vector2(450, 40), 28, TextAnchor.MiddleLeft);
-            GameObject gearObj = CreateText(panelObj.transform, "GearText", "Marchar: 1", new Vector2(750, 40), 28, TextAnchor.MiddleLeft);
+            GameObject speedObj = CreateText(panelObj.transform, "SpeedText", "0 km/h", new Vector2(80, 45), 46, TextAnchor.MiddleLeft);
+            GameObject rpmObj = CreateText(panelObj.transform, "RpmText", "600 RPM", new Vector2(480, 45), 30, TextAnchor.MiddleLeft);
+            GameObject gearObj = CreateText(panelObj.transform, "GearText", "Marchar: 1", new Vector2(800, 45), 30, TextAnchor.MiddleLeft);
 
             // Action Buttons
-            GameObject camBtn = CreateButton(panelObj.transform, "CameraButton", "📷 Câmera", new Vector2(1100, 40));
-            GameObject timeBtn = CreateButton(panelObj.transform, "TimeButton", "🌅 Clima", new Vector2(1350, 40));
-            GameObject steerBtn = CreateButton(panelObj.transform, "SteeringButton", "🕹️ Direção", new Vector2(1600, 40));
+            GameObject camBtn = CreateButton(panelObj.transform, "CameraButton", "📷 Câmera", new Vector2(1120, 45));
+            GameObject timeBtn = CreateButton(panelObj.transform, "TimeButton", "🌅 Clima", new Vector2(1380, 45));
+            GameObject steerBtn = CreateButton(panelObj.transform, "SteeringButton", "🕹️ Direção", new Vector2(1640, 45));
 
             EditorSceneManager.SaveScene(scene, scenePath);
-            Debug.Log("[TruckBrasil] Realistic MainScene successfully built with 6x4 cabover truck, detailed highway, and dashboard HUD!");
+            Debug.Log("[TruckBrasil] Realistic MainScene successfully built with EventSystem, URP Lit materials, and Dashboard HUD!");
         }
 
-        private static void CreateWheel(Transform parent, string name, Vector3 localPos)
+        private static GameObject CreatePrimitivePart(Transform parent, string name, PrimitiveType type, Vector3 scale, Vector3 localPos, Material mat)
+        {
+            GameObject obj = GameObject.CreatePrimitive(type);
+            obj.name = name;
+            obj.transform.parent = parent;
+            obj.transform.localScale = scale;
+            obj.transform.localPosition = localPos;
+            Renderer renderer = obj.GetComponent<Renderer>();
+            if (renderer != null && mat != null)
+            {
+                renderer.sharedMaterial = mat;
+            }
+            return obj;
+        }
+
+        private static void CreateWheel(Transform parent, string name, Vector3 localPos, Material mat)
         {
             GameObject wheel = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             wheel.name = name;
@@ -128,6 +142,11 @@ namespace TruckBrasil.Editor
             wheel.transform.localScale = new Vector3(0.9f, 0.35f, 0.9f);
             wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             wheel.transform.localPosition = localPos;
+            Renderer renderer = wheel.GetComponent<Renderer>();
+            if (renderer != null && mat != null)
+            {
+                renderer.sharedMaterial = mat;
+            }
         }
 
         private static GameObject CreateText(Transform parent, string name, string defaultText, Vector2 anchoredPos, int fontSize, TextAnchor alignment)
@@ -167,7 +186,7 @@ namespace TruckBrasil.Editor
 
             RectTransform rt = obj.GetComponent<RectTransform>();
             rt.anchoredPosition = anchoredPos;
-            rt.sizeDelta = new Vector2(200, 60);
+            rt.sizeDelta = new Vector2(220, 65);
             return obj;
         }
     }
