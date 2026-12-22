@@ -2,7 +2,6 @@
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEditor.SceneManagement;
 using System.IO;
 using System.Collections.Generic;
@@ -14,18 +13,10 @@ namespace TruckBrasil.Editor
         [MenuItem("Truck Brasil/Build Android APK")]
         public static void BuildAndroid()
         {
-            if (!Directory.Exists("Assets/Scenes"))
-            {
-                Directory.CreateDirectory("Assets/Scenes");
-            }
+            // Automatically set up the complete scene UX (truck, highway, HUD, camera) before building
+            TruckSceneBuilder.SetupScene();
 
             string scenePath = "Assets/Scenes/MainScene.unity";
-            if (!File.Exists(scenePath))
-            {
-                var newScene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-                EditorSceneManager.SaveScene(newScene, scenePath);
-            }
-
             List<EditorBuildSettingsScene> buildScenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
             bool found = false;
             foreach (var bs in buildScenes)
