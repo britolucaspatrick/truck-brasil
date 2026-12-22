@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     telemetry = telemetryState,
                     fps = fpsState,
                     cameraMode = cameraModeState,
+                    engineRunning = engineRunningState,
                     audioEnabled = audioEnabledState,
                     handbrakeOn = handbrakeState,
                     onCycleCamera = {

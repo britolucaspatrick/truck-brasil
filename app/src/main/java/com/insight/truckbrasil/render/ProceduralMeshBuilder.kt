@@ -129,14 +129,7 @@ object ProceduralMeshBuilder {
         tanBuffer.flip()
         idxBuffer.flip()
 
-        val vb = VertexBuffer.Builder()
-            .vertexCount(vertexCount)
-            .bufferCount(2)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
+        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer)
 
         val ib = IndexBuffer.Builder()
             .indexCount(indexCount)
@@ -196,11 +189,11 @@ object ProceduralMeshBuilder {
             pushVertex(-hw, y1 * radius, z1 * radius, 0f, y1, z1, 1f, 0f, 0f, 0f, -z1, y1)
 
             indices.add((base + 0).toShort())
+            indices.add((base + 2).toShort())
             indices.add((base + 1).toShort())
-            indices.add((base + 2).toShort())
             indices.add((base + 0).toShort())
-            indices.add((base + 2).toShort())
             indices.add((base + 3).toShort())
+            indices.add((base + 2).toShort())
         }
 
         // Right (+X) and Left (-X) hub caps.
@@ -219,12 +212,12 @@ object ProceduralMeshBuilder {
                 val next = (i + 1) % segments
                 if (side > 0) {
                     indices.add(centerIndex.toShort())
-                    indices.add((centerIndex + 1 + next).toShort())
                     indices.add((centerIndex + 1 + i).toShort())
+                    indices.add((centerIndex + 1 + next).toShort())
                 } else {
                     indices.add(centerIndex.toShort())
-                    indices.add((centerIndex + 1 + i).toShort())
                     indices.add((centerIndex + 1 + next).toShort())
+                    indices.add((centerIndex + 1 + i).toShort())
                 }
             }
         }
@@ -244,14 +237,7 @@ object ProceduralMeshBuilder {
         indices.forEach { idxBuffer.putShort(it) }
         idxBuffer.flip()
 
-        val vb = VertexBuffer.Builder()
-            .vertexCount(vertexCount)
-            .bufferCount(2)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
+        val vb = buildLitVertexBuffer(engine, vertexCount, posBuffer, tanBuffer)
 
         val ib = IndexBuffer.Builder()
             .indexCount(indexCount)
@@ -265,5 +251,44 @@ object ProceduralMeshBuilder {
             indexCount = indexCount,
             boundingBox = Box(0f, 0f, 0f, hw, radius, radius)
         )
+    }
+
+    /**
+     * Filament's gltfio UbershaderProvider material declares `requires : [ uv0, uv1, color ]`
+     * and multiplies `material.baseColor *= getColor()`. Supplying an explicit white COLOR
+     * buffer (plus UV0) ensures `getColor()` evaluates to (1,1,1,1) instead of black (0,0,0).
+     */
+    private fun buildLitVertexBuffer(
+        engine: Engine,
+        vertexCount: Int,
+        posBuffer: ByteBuffer,
+        tanBuffer: ByteBuffer
+    ): VertexBuffer {
+        val colorBuffer = ByteBuffer.allocateDirect(vertexCount * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until vertexCount * 4) {
+            colorBuffer.put(0xFF.toByte())
+        }
+        colorBuffer.flip()
+
+        val uvBuffer = ByteBuffer.allocateDirect(vertexCount * 2 * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until vertexCount * 2) {
+            uvBuffer.putFloat(0f)
+        }
+        uvBuffer.flip()
+
+        val vb = VertexBuffer.Builder()
+            .vertexCount(vertexCount)
+            .bufferCount(4)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 2, VertexBuffer.AttributeType.UBYTE4, 0, 4)
+            .normalized(VertexBuffer.VertexAttribute.COLOR)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 3, VertexBuffer.AttributeType.FLOAT2, 0, 8)
+            .build(engine)
+        vb.setBufferAt(engine, 0, posBuffer)
+        vb.setBufferAt(engine, 1, tanBuffer)
+        vb.setBufferAt(engine, 2, colorBuffer)
+        vb.setBufferAt(engine, 3, uvBuffer)
+        return vb
     }
 }

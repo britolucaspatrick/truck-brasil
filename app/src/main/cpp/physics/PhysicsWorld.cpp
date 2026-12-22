@@ -144,6 +144,7 @@ struct PhysicsWorld::Impl {
     float fuelPercent = 96.5f;
     float airPressureBar = 8.5f;
     float smoothedRpm = 650.0f;
+    float currentSteering = 0.0f;
 
     Impl() {
         ensureJoltInitialized();
@@ -299,25 +300,25 @@ struct PhysicsWorld::Impl {
 
         auto* controllerSettings = new JPH::WheeledVehicleControllerSettings();
 
-        // Heavy-duty inline-6 turbo diesel engine (Scania/Volvo/Mercedes-class feel).
-        controllerSettings->mEngine.mMinRPM = 600.0f;
-        controllerSettings->mEngine.mMaxRPM = 2200.0f;
-        controllerSettings->mEngine.mMaxTorque = 2400.0f;
-        controllerSettings->mEngine.mInertia = 2.4f;
-        controllerSettings->mEngine.mAngularDamping = 0.35f;
+        // Heavy-duty inline-6 turbo diesel engine tuned for smooth bobtail 6x4 response.
+        controllerSettings->mEngine.mMinRPM = 650.0f;
+        controllerSettings->mEngine.mMaxRPM = 2250.0f;
+        controllerSettings->mEngine.mMaxTorque = 1800.0f;
+        controllerSettings->mEngine.mInertia = 2.0f;
+        controllerSettings->mEngine.mAngularDamping = 0.25f;
 
-        // 12-speed automated diesel transmission.
+        // 8 well-spaced automated highway gears (reduces shift stuttering while bobtail).
         controllerSettings->mTransmission.mMode = JPH::ETransmissionMode::Auto;
         controllerSettings->mTransmission.mGearRatios = {
-            11.32f, 9.16f, 7.19f, 5.82f, 4.63f, 3.75f,
-            3.02f, 2.44f, 1.92f, 1.55f, 1.24f, 1.00f
+            5.80f, 4.10f, 2.95f, 2.15f, 1.58f, 1.18f, 0.90f, 0.72f
         };
-        controllerSettings->mTransmission.mReverseGearRatios = {-11.0f};
-        controllerSettings->mTransmission.mShiftUpRPM = 1750.0f;
-        controllerSettings->mTransmission.mShiftDownRPM = 1050.0f;
-        controllerSettings->mTransmission.mSwitchTime = 0.32f;
-        controllerSettings->mTransmission.mClutchReleaseTime = 0.25f;
-        controllerSettings->mTransmission.mClutchStrength = 30.0f;
+        controllerSettings->mTransmission.mReverseGearRatios = {-6.00f};
+        controllerSettings->mTransmission.mShiftUpRPM = 1850.0f;
+        controllerSettings->mTransmission.mShiftDownRPM = 1000.0f;
+        controllerSettings->mTransmission.mSwitchTime = 0.18f;
+        controllerSettings->mTransmission.mClutchReleaseTime = 0.14f;
+        controllerSettings->mTransmission.mSwitchLatency = 0.35f;
+        controllerSettings->mTransmission.mClutchStrength = 80.0f;
 
         // 6x4 tandem rear drive differentials (wheels 2-3 and 4-5).
         controllerSettings->mDifferentials.resize(2);
@@ -357,15 +358,42 @@ void PhysicsWorld::step(float fixedDt) {
     }
 
     const DriverInput& in = mImpl->input;
-    const float effectiveThrottle = in.engineRunning ? std::clamp(in.throttle, -1.0f, 1.0f) : 0.0f;
-    const float effectiveSteer = std::clamp(in.steering, -1.0f, 1.0f);
-    const float effectiveBrake = std::clamp(in.brake, 0.0f, 1.0f);
+    const JPH::BodyInterface& bodyInterface = mImpl->physicsSystem.GetBodyInterface();
+    const JPH::Vec3 vel = bodyInterface.GetLinearVelocity(mImpl->truckBodyId);
+    const JPH::Quat rot = bodyInterface.GetRotation(mImpl->truckBodyId);
+    const JPH::Vec3 forwardAxis = rot * JPH::Vec3::sAxisZ();
+    const float forwardSpeedKmh = vel.Dot(forwardAxis) * 3.6f;
+
+    // Smooth steering ramp with self-centering and gentle speed-sensitive clamp.
+    const float targetSteer = std::clamp(in.steering, -1.0f, 1.0f);
+    const float steerRate = (std::fabs(targetSteer) > 0.01f) ? 2.4f : 3.8f;
+    const float steerDelta = targetSteer - mImpl->currentSteering;
+    const float maxSteerStep = steerRate * fixedDt;
+    if (std::fabs(steerDelta) <= maxSteerStep) {
+        mImpl->currentSteering = targetSteer;
+    } else {
+        mImpl->currentSteering += (steerDelta > 0.0f ? maxSteerStep : -maxSteerStep);
+    }
+    const float speedRatio = std::clamp(std::fabs(forwardSpeedKmh) / 90.0f, 0.0f, 1.0f);
+    const float speedSteerScale = 1.0f - 0.58f * speedRatio;
+    const float effectiveSteer = mImpl->currentSteering * speedSteerScale;
+
+    // Auto-reverse when holding brake while stopped; brake first when switching direction.
+    float effectiveThrottle = in.engineRunning ? std::clamp(in.throttle, -1.0f, 1.0f) : 0.0f;
+    float effectiveBrake = std::clamp(in.brake, 0.0f, 1.0f);
+    if (in.engineRunning && !in.handbrake && in.throttle <= 0.01f && in.brake > 0.1f && forwardSpeedKmh <= 1.2f) {
+        effectiveThrottle = -0.65f;
+        effectiveBrake = 0.0f;
+    } else if (in.throttle > 0.1f && forwardSpeedKmh < -1.2f) {
+        effectiveThrottle = 0.0f;
+        effectiveBrake = 1.0f;
+    }
     const float effectiveHandBrake = in.handbrake ? 1.0f : 0.0f;
 
     mImpl->controller->SetDriverInput(effectiveThrottle, effectiveSteer, effectiveBrake, effectiveHandBrake);
 
     // Wake body whenever the driver presses throttle, brake, or steering.
-    if (std::fabs(effectiveThrottle) > 0.01f || std::fabs(effectiveSteer) > 0.01f || effectiveBrake > 0.01f) {
+    if (std::fabs(effectiveThrottle) > 0.01f || std::fabs(targetSteer) > 0.01f || effectiveBrake > 0.01f) {
         mImpl->physicsSystem.GetBodyInterface().ActivateBody(mImpl->truckBodyId);
     }
 
@@ -396,7 +424,7 @@ void PhysicsWorld::step(float fixedDt) {
     );
 
     const float rawRpm = in.engineRunning
-        ? std::max(600.0f, mImpl->controller->GetEngine().GetCurrentRPM())
+        ? std::max(650.0f, mImpl->controller->GetEngine().GetCurrentRPM())
         : 0.0f;
     mImpl->smoothedRpm += (rawRpm - mImpl->smoothedRpm) * 0.15f;
 }
@@ -423,12 +451,14 @@ ecs::TruckTelemetryComponent PhysicsWorld::getTelemetry() const {
     ecs::TruckTelemetryComponent t;
     const JPH::BodyInterface& bodyInterface = mImpl->physicsSystem.GetBodyInterface();
     const JPH::Vec3 vel = bodyInterface.GetLinearVelocity(mImpl->truckBodyId);
-    t.speedKmh = vel.Length() * 3.6f;
+    const JPH::Quat rot = bodyInterface.GetRotation(mImpl->truckBodyId);
+    const JPH::Vec3 forwardAxis = rot * JPH::Vec3::sAxisZ();
+    t.speedKmh = std::fabs(vel.Dot(forwardAxis) * 3.6f);
     t.rpm = mImpl->smoothedRpm;
     t.gear = mImpl->controller ? mImpl->controller->GetTransmission().GetCurrentGear() : 0;
     t.throttle = std::fabs(mImpl->input.throttle);
     t.brake = mImpl->input.brake;
-    t.steering = mImpl->input.steering;
+    t.steering = mImpl->currentSteering;
     t.engineRunning = mImpl->input.engineRunning;
     t.fuelPercent = mImpl->fuelPercent;
     t.airPressureBar = mImpl->airPressureBar;

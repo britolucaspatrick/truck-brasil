@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +50,7 @@ fun HudOverlay(
     telemetry: TelemetrySnapshot,
     fps: Int,
     cameraMode: CameraMode,
+    engineRunning: Boolean,
     audioEnabled: Boolean,
     handbrakeOn: Boolean,
     onCycleCamera: () -> Unit,
@@ -101,8 +102,8 @@ fun HudOverlay(
                     onClick = onCycleCamera
                 )
                 HudActionButton(
-                    label = if (telemetry.engineRunning) "MOTOR ON" else "MOTOR OFF",
-                    active = telemetry.engineRunning,
+                    label = if (engineRunning) "MOTOR ON" else "MOTOR OFF",
+                    active = engineRunning,
                     activeColor = AccentEmerald,
                     onClick = onToggleEngine
                 )
@@ -169,7 +170,7 @@ fun HudOverlay(
 
             HoldControlPad(
                 label = "FREIO",
-                subLabel = "AR",
+                subLabel = "AR / RÉ",
                 widthDp = 78,
                 heightDp = 96,
                 accentColor = AccentCrimson,
@@ -302,6 +303,7 @@ private fun HoldControlPad(
     onPressedChange: (Boolean) -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
+    val currentOnPressedChange by rememberUpdatedState(onPressedChange)
 
     Box(
         modifier = Modifier
@@ -316,12 +318,19 @@ private fun HoldControlPad(
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
                     pressed = true
-                    onPressedChange(true)
-                    waitForUpOrCancellation()
-                    pressed = false
-                    onPressedChange(false)
+                    currentOnPressedChange(true)
+                    try {
+                        do {
+                            val event = awaitPointerEvent()
+                            val tracked = event.changes.firstOrNull { it.id == pointerId }
+                        } while (tracked != null && tracked.pressed)
+                    } finally {
+                        pressed = false
+                        currentOnPressedChange(false)
+                    }
                 }
             },
         contentAlignment = Alignment.Center
