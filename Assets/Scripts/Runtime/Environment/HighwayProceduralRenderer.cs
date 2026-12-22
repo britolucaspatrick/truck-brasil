@@ -30,10 +30,15 @@ namespace TruckBrasil.Environment
             MeshFilter mf = segment.AddComponent<MeshFilter>();
             MeshRenderer mr = segment.AddComponent<MeshRenderer>();
 
-            if (m_asphaltMaterial != null)
+            Material mat = m_asphaltMaterial;
+            if (mat == null)
             {
-                mr.material = m_asphaltMaterial;
+                mat = new Material(Shader.Find("Universal Render Pipeline/Lit"))
+                {
+                    color = new Color(0.2f, 0.22f, 0.25f) // Realistic dark asphalt gray
+                };
             }
+            mr.material = mat;
 
             SplineSample sampleA = HighwaySpline.Sample(s);
             SplineSample sampleB = HighwaySpline.Sample(s + m_segmentLength);
