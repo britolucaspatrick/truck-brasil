@@ -221,6 +221,145 @@ object ProceduralTextureFactory {
         )
     }
 
+    /**
+     * Generates a 512x512 RGBA alpha-cutout Brazilian Atlantic Forest / Ipê tree silhouette
+     * (gnarled trunk + forked branches + dense layered leaf clusters with sunlit highlights).
+     * Used on crossed vertical billboard cards to replace blocky cylinder trees at 1 draw call.
+     */
+    fun createTropicalTreeAtlas(engine: Engine, size: Int = 512): PbrTextureSet {
+        val pixels = IntArray(size * size) // ARGB8888
+        val heights = FloatArray(size * size)
+
+        fun setPx(x: Int, y: Int, r: Int, g: Int, b: Int, a: Int, h: Float) {
+            if (x < 0 || x >= size || y < 0 || y >= size) return
+            val idx = y * size + x
+            pixels[idx] = (a.coerceIn(0, 255) shl 24) or
+                (r.coerceIn(0, 255) shl 16) or
+                (g.coerceIn(0, 255) shl 8) or
+                b.coerceIn(0, 255)
+            heights[idx] = h
+        }
+
+        // Draw gnarled trunk and main forks using thick tapered segments (bottom y = size-1).
+        fun drawBranch(x0: Float, y0: Float, x1: Float, y1: Float, r0: Float, r1: Float) {
+            val steps = ((abs(x1 - x0) + abs(y1 - y0)) * 1.4f).toInt().coerceAtLeast(1)
+            for (s in 0..steps) {
+                val t = s.toFloat() / steps
+                val cx = lerp(x0, x1, t)
+                val cy = lerp(y0, y1, t)
+                val rad = lerp(r0, r1, t)
+                val minX = (cx - rad - 1).toInt()
+                val maxX = (cx + rad + 1).toInt()
+                val minY = (cy - rad - 1).toInt()
+                val maxY = (cy + rad + 1).toInt()
+                for (py in minY..maxY) {
+                    for (px in minX..maxX) {
+                        val dx = px - cx
+                        val dy = py - cy
+                        if (dx * dx + dy * dy <= rad * rad) {
+                            val shade = (0.55f + 0.45f * (-dx / (rad + 0.1f))).coerceIn(0.3f, 1.0f)
+                            val bark = hash2((px * 7 + 3) and 0x7FFF, (py * 11 + 5) and 0x7FFF) * 0.18f
+                            val rr = ((76f + bark * 55f) * shade).toInt()
+                            val gg = ((52f + bark * 40f) * shade).toInt()
+                            val bb = ((34f + bark * 28f) * shade).toInt()
+                            setPx(px, py, rr, gg, bb, 255, 0.42f + bark * 0.25f)
+                        }
+                    }
+                }
+            }
+        }
+
+        val cx = size * 0.5f
+        drawBranch(cx, size.toFloat() - 1f, cx - 6f, size * 0.50f, size * 0.048f, size * 0.030f)
+        drawBranch(cx - 5f, size * 0.58f, cx - size * 0.17f, size * 0.38f, size * 0.025f, size * 0.011f)
+        drawBranch(cx - 4f, size * 0.56f, cx + size * 0.16f, size * 0.36f, size * 0.024f, size * 0.010f)
+        drawBranch(cx - 6f, size * 0.50f, cx + size * 0.03f, size * 0.28f, size * 0.020f, size * 0.008f)
+        drawBranch(cx - size * 0.12f, size * 0.44f, cx - size * 0.24f, size * 0.29f, size * 0.014f, size * 0.006f)
+        drawBranch(cx + size * 0.11f, size * 0.42f, cx + size * 0.24f, size * 0.26f, size * 0.014f, size * 0.006f)
+
+        // Draw dense layered organic leaf clusters (back-to-front shaded underside -> sunlit crown).
+        data class Cluster(val x: Float, val y: Float, val r: Float, val sun: Float)
+        val clusters = listOf(
+            // Lower shaded canopy pockets
+            Cluster(0.30f, 0.47f, 0.16f, 0.18f),
+            Cluster(0.50f, 0.46f, 0.17f, 0.22f),
+            Cluster(0.70f, 0.46f, 0.16f, 0.20f),
+            Cluster(0.22f, 0.38f, 0.14f, 0.30f),
+            Cluster(0.78f, 0.37f, 0.14f, 0.28f),
+            // Mid lush volume
+            Cluster(0.34f, 0.36f, 0.17f, 0.48f),
+            Cluster(0.52f, 0.34f, 0.18f, 0.52f),
+            Cluster(0.67f, 0.34f, 0.16f, 0.50f),
+            Cluster(0.28f, 0.27f, 0.14f, 0.65f),
+            Cluster(0.73f, 0.27f, 0.14f, 0.62f),
+            // Upper sunlit crown
+            Cluster(0.41f, 0.23f, 0.15f, 0.78f),
+            Cluster(0.59f, 0.22f, 0.15f, 0.80f),
+            Cluster(0.49f, 0.16f, 0.13f, 0.94f),
+            Cluster(0.36f, 0.17f, 0.10f, 0.86f),
+            Cluster(0.63f, 0.17f, 0.10f, 0.88f)
+        )
+
+        var seed = 0
+        for (cl in clusters) {
+            seed++
+            val clx = cl.x * size
+            val cly = cl.y * size
+            val clr = cl.r * size
+            val subLeaves = 22
+            for (k in 0 until subLeaves) {
+                val h1 = hash2(seed * 31 + k * 7, k * 19 + 11)
+                val h2 = hash2(seed * 43 + k * 13, k * 23 + 3)
+                val h3 = hash2(seed * 53 + k * 17, k * 29 + 7)
+                val ang = h1 * 6.2831853f
+                val dist = kotlin.math.sqrt(h2) * clr * 0.88f
+                val lx = clx + kotlin.math.cos(ang) * dist
+                val ly = cly + kotlin.math.sin(ang) * dist * 0.82f
+                val lr = clr * (0.20f + h3 * 0.22f)
+
+                val minX = (lx - lr - 1).toInt()
+                val maxX = (lx + lr + 1).toInt()
+                val minY = (ly - lr - 1).toInt()
+                val maxY = (ly + lr + 1).toInt()
+                val tone = (cl.sun * 0.75f + (1f - ly / size) * 0.35f + (h3 - 0.5f) * 0.18f).coerceIn(0.12f, 1.0f)
+
+                for (py in minY..maxY) {
+                    for (px in minX..maxX) {
+                        val dx = (px - lx) / lr
+                        val dy = (py - ly) / lr
+                        val jitter = hash2((px * 3 + seed) and 0x7FFF, (py * 5 + k) and 0x7FFF) * 0.28f
+                        if (dx * dx + dy * dy + jitter <= 1.05f) {
+                            val r = lerp(24f, 92f, tone).toInt()
+                            val g = lerp(58f, 152f, tone).toInt()
+                            val b = lerp(18f, 52f, tone).toInt()
+                            setPx(px, py, r, g, b, 255, 0.55f + tone * 0.42f)
+                        }
+                    }
+                }
+            }
+        }
+
+        val albedoBuf = allocRgba(size, size)
+        for (i in 0 until size * size) {
+            val argb = pixels[i]
+            val a = (argb ushr 24) and 0xFF
+            val r = (argb ushr 16) and 0xFF
+            val g = (argb ushr 8) and 0xFF
+            val b = argb and 0xFF
+            albedoBuf.put(r.toByte())
+            albedoBuf.put(g.toByte())
+            albedoBuf.put(b.toByte())
+            albedoBuf.put(a.toByte())
+        }
+        albedoBuf.flip()
+
+        val normalBuf = buildNormalMap(heights, size, strength = 2.6f)
+        return PbrTextureSet(
+            albedo = uploadTexture(engine, size, size, albedoBuf, Texture.InternalFormat.SRGB8_A8),
+            normal = uploadTexture(engine, size, size, normalBuf, Texture.InternalFormat.RGBA8)
+        )
+    }
+
     private fun buildNormalMap(heights: FloatArray, size: Int, strength: Float): ByteBuffer {
         val out = allocRgba(size, size)
         for (y in 0 until size) {

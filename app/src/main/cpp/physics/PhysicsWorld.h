@@ -8,6 +8,7 @@
 namespace trucksim::physics {
 
 constexpr uint32_t kTruckWheelCount = 6;
+constexpr uint32_t kTrailerWheelCount = 6;
 
 struct DriverInput {
     float throttle = 0.0f;    // -1.0 (reverse) .. 1.0 (forward)
@@ -35,6 +36,8 @@ public:
 
     Pose getChassisPose() const;
     Pose getWheelPose(uint32_t wheelIndex) const;
+    Pose getTrailerPose() const;
+    Pose getTrailerWheelPose(uint32_t wheelIndex) const;
     ecs::TruckTelemetryComponent getTelemetry() const;
     bool consumeAirBrakeTrigger();
 

@@ -89,8 +89,8 @@ data class TelemetrySnapshot(
 class NativeSimBridge : Closeable {
 
     companion object {
-        const val POSE_ENTITY_COUNT = 7 // 1 chassis + 6 wheels
-        const val FLOATS_PER_POSE = 7   // pos(3) + quat(4)
+        const val POSE_ENTITY_COUNT = 14 // 1 tractor + 6 wheels + 1 trailer + 6 wheels
+        const val FLOATS_PER_POSE = 7    // pos(3) + quat(4)
         const val POSE_BUFFER_SIZE = POSE_ENTITY_COUNT * FLOATS_PER_POSE
 
         init {

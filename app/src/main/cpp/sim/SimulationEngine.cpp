@@ -20,7 +20,7 @@ SimulationEngine::SimulationEngine()
     mRegistry.emplace<ecs::RenderSlotComponent>(mChassisEntity, ecs::RenderSlotComponent{0});
     mRegistry.emplace<ecs::TruckTelemetryComponent>(mChassisEntity);
 
-    // Register 6 wheel entities (slots 1..6).
+    // Register 6 tractor wheel entities (slots 1..6).
     for (uint32_t i = 0; i < physics::kTruckWheelCount; ++i) {
         mWheelEntities[i] = mRegistry.create();
         mRegistry.emplace<ecs::TransformComponent>(mWheelEntities[i]);
@@ -28,6 +28,21 @@ SimulationEngine::SimulationEngine()
         mRegistry.emplace<ecs::WheelStateComponent>(
             mWheelEntities[i],
             ecs::WheelStateComponent{i, 0.52f, 0.30f}
+        );
+    }
+
+    // Register semi-trailer body (slot 7) and 6 trailer wheel entities (slots 8..13).
+    mTrailerEntity = mRegistry.create();
+    mRegistry.emplace<ecs::TransformComponent>(mTrailerEntity);
+    mRegistry.emplace<ecs::RenderSlotComponent>(mTrailerEntity, ecs::RenderSlotComponent{7});
+
+    for (uint32_t i = 0; i < physics::kTrailerWheelCount; ++i) {
+        mTrailerWheelEntities[i] = mRegistry.create();
+        mRegistry.emplace<ecs::TransformComponent>(mTrailerWheelEntities[i]);
+        mRegistry.emplace<ecs::RenderSlotComponent>(mTrailerWheelEntities[i], ecs::RenderSlotComponent{8 + i});
+        mRegistry.emplace<ecs::WheelStateComponent>(
+            mTrailerWheelEntities[i],
+            ecs::WheelStateComponent{i, 0.50f, 0.30f}
         );
     }
 
@@ -113,6 +128,18 @@ void SimulationEngine::syncEcsFromPhysics() {
     for (uint32_t i = 0; i < physics::kTruckWheelCount; ++i) {
         const physics::Pose wheelPose = mPhysicsWorld.getWheelPose(i);
         auto& wheelTransform = mRegistry.get<ecs::TransformComponent>(mWheelEntities[i]);
+        std::copy_n(wheelPose.pos, 3, wheelTransform.pos);
+        std::copy_n(wheelPose.rot, 4, wheelTransform.rot);
+    }
+
+    const physics::Pose trailerPose = mPhysicsWorld.getTrailerPose();
+    auto& trailerTransform = mRegistry.get<ecs::TransformComponent>(mTrailerEntity);
+    std::copy_n(trailerPose.pos, 3, trailerTransform.pos);
+    std::copy_n(trailerPose.rot, 4, trailerTransform.rot);
+
+    for (uint32_t i = 0; i < physics::kTrailerWheelCount; ++i) {
+        const physics::Pose wheelPose = mPhysicsWorld.getTrailerWheelPose(i);
+        auto& wheelTransform = mRegistry.get<ecs::TransformComponent>(mTrailerWheelEntities[i]);
         std::copy_n(wheelPose.pos, 3, wheelTransform.pos);
         std::copy_n(wheelPose.rot, 4, wheelTransform.rot);
     }

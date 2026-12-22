@@ -9,7 +9,7 @@
 
 namespace trucksim::sim {
 
-constexpr uint32_t kPoseEntityCount = 1 + physics::kTruckWheelCount; // chassis + 6 wheels
+constexpr uint32_t kPoseEntityCount = 1 + physics::kTruckWheelCount + 1 + physics::kTrailerWheelCount; // 14: tractor + 6 + trailer + 6
 constexpr int kFloatsPerPose = 7;                                    // pos(3) + quat(4)
 constexpr int kPoseBufferFloats = static_cast<int>(kPoseEntityCount) * kFloatsPerPose;
 constexpr int kTelemetryFloats = 9;
@@ -38,6 +38,8 @@ private:
     entt::registry mRegistry;
     entt::entity mChassisEntity = entt::null;
     entt::entity mWheelEntities[physics::kTruckWheelCount]{};
+    entt::entity mTrailerEntity = entt::null;
+    entt::entity mTrailerWheelEntities[physics::kTrailerWheelCount]{};
 
     physics::PhysicsWorld mPhysicsWorld;
     std::unique_ptr<audio::AudioEngine> mAudioEngine;
