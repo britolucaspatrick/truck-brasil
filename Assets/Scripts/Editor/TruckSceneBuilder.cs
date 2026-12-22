@@ -55,8 +55,8 @@ namespace TruckBrasil.Editor
             // 4. Main Camera & Camera Controller
             GameObject camObj = new GameObject("Main Camera");
             camObj.tag = "MainCamera";
-            Camera cam = camObj.AddComponent<Camera>();
-            cam.clearFlags = CameraFlags.Skybox;
+            UnityEngine.Camera cam = camObj.AddComponent<UnityEngine.Camera>();
+            cam.clearFlags = UnityEngine.CameraClearFlags.Skybox;
             camObj.AddComponent<AudioListener>();
             TruckCameraController camController = camObj.AddComponent<TruckCameraController>();
 
