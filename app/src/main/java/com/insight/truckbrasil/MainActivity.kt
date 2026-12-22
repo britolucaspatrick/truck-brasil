@@ -1,8 +1,11 @@
 package com.insight.truckbrasil
 
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -21,6 +24,8 @@ import com.insight.truckbrasil.sim.TelemetrySnapshot
 import com.insight.truckbrasil.sim.VehicleInput
 import com.insight.truckbrasil.ui.TruckSimScreen
 import com.insight.truckbrasil.ui.theme.TruckBrasilTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -36,6 +41,9 @@ class MainActivity : ComponentActivity() {
     private var audioEnabledState by mutableStateOf(true)
     private var handbrakeState by mutableStateOf(false)
     private var engineRunningState by mutableStateOf(true)
+    private var exitHintVisibleState by mutableStateOf(false)
+    private var lastBackPressMs = 0L
+    private var exitHintJob: Job? = null
 
     private var steerLeftPressed = false
     private var steerRightPressed = false
@@ -69,6 +77,26 @@ class MainActivity : ComponentActivity() {
 
         pushVehicleInput()
 
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressMs < 2000L) {
+                        finish()
+                    } else {
+                        lastBackPressMs = now
+                        exitHintVisibleState = true
+                        exitHintJob?.cancel()
+                        exitHintJob = lifecycleScope.launch {
+                            delay(2000L)
+                            exitHintVisibleState = false
+                        }
+                    }
+                }
+            }
+        )
+
         setContent {
             TruckBrasilTheme {
                 TruckSimScreen(
@@ -79,6 +107,7 @@ class MainActivity : ComponentActivity() {
                     engineRunning = engineRunningState,
                     audioEnabled = audioEnabledState,
                     handbrakeOn = handbrakeState,
+                    exitHintVisible = exitHintVisibleState,
                     onCycleCamera = {
                         val next = cameraModeState.next()
                         cameraModeState = next
@@ -137,6 +166,102 @@ class MainActivity : ComponentActivity() {
         sceneRenderer.destroy()
         simBridge.close()
         super.onDestroy()
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Prevent right-click / mouse Back button forwarded by scrcpy from triggering system back.
+        val blockedButtons = MotionEvent.BUTTON_SECONDARY or
+            MotionEvent.BUTTON_BACK or
+            MotionEvent.BUTTON_STYLUS_PRIMARY
+        if ((ev.buttonState and blockedButtons) != 0) {
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val blockedButtons = MotionEvent.BUTTON_SECONDARY or
+            MotionEvent.BUTTON_BACK or
+            MotionEvent.BUTTON_STYLUS_PRIMARY
+        if ((ev.buttonState and blockedButtons) != 0) {
+            return true
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP -> {
+                throttlePressed = true
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                brakePressed = true
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_DPAD_LEFT -> {
+                steerLeftPressed = true
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                steerRightPressed = true
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_SPACE -> {
+                if (event.repeatCount == 0) {
+                    handbrakeState = !handbrakeState
+                    pushVehicleInput()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_C -> {
+                if (event.repeatCount == 0) {
+                    val next = cameraModeState.next()
+                    cameraModeState = next
+                    sceneRenderer.cameraMode = next
+                    lifecycleScope.launch { preferencesRepository.setCameraMode(next) }
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_E -> {
+                if (event.repeatCount == 0) {
+                    engineRunningState = !engineRunningState
+                    pushVehicleInput()
+                }
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_DPAD_UP -> {
+                throttlePressed = false
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                brakePressed = false
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_DPAD_LEFT -> {
+                steerLeftPressed = false
+                pushVehicleInput()
+                return true
+            }
+            KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                steerRightPressed = false
+                pushVehicleInput()
+                return true
+            }
+        }
+        return super.onKeyUp(keyCode, event)
     }
 
     private fun pushVehicleInput() {

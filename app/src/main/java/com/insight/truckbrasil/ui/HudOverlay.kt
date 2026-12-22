@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
@@ -53,6 +54,7 @@ fun HudOverlay(
     engineRunning: Boolean,
     audioEnabled: Boolean,
     handbrakeOn: Boolean,
+    exitHintVisible: Boolean,
     onCycleCamera: () -> Unit,
     onToggleEngine: () -> Unit,
     onToggleAudio: () -> Unit,
@@ -118,7 +120,9 @@ fun HudOverlay(
 
         // Bottom-left steering controls.
         Row(
-            modifier = Modifier.align(Alignment.BottomStart),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .systemGestureExclusion(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             HoldControlPad(
@@ -141,7 +145,9 @@ fun HudOverlay(
 
         // Bottom-right pedals & parking brake.
         Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .systemGestureExclusion(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Bottom
         ) {
@@ -185,6 +191,29 @@ fun HudOverlay(
                 accentColor = AccentEmerald,
                 onPressedChange = onThrottleChanged
             )
+        }
+
+        if (exitHintVisible) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = PanelSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+            ) {
+                Text(
+                    text = "Pressione Voltar novamente para sair",
+                    color = HudTextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
         }
     }
 }
