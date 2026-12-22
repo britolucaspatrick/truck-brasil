@@ -1,9 +1,12 @@
 package com.insight.truckbrasil.render
 
+import android.content.Context
+import android.util.Log
 import com.google.android.filament.Engine
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.Skybox
 import com.google.android.filament.Texture
+import com.google.android.filament.utils.HDRLoader
 import com.google.android.filament.utils.IBLPrefilterContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -46,6 +49,7 @@ data class LightingConfig(
     val fogDensity: Float,
     val fogDistance: Float,
     val fogMaxOpacity: Float,
+    val bloomEnabled: Boolean,
     val bloomStrength: Float,
     val headlightsOn: Boolean
 )
@@ -73,24 +77,32 @@ class SceneEnvironment(
  */
 object EnvironmentFactory {
 
+    private const val TAG = "TruckBrasilEnv"
     private const val EQUIRECT_WIDTH = 512
     private const val EQUIRECT_HEIGHT = 256
+
+    private fun hdriAssetPath(timeOfDay: TimeOfDay): String = when (timeOfDay) {
+        TimeOfDay.DAY -> "env/day.hdr"
+        TimeOfDay.SUNSET -> "env/sunset.hdr"
+        TimeOfDay.NIGHT -> "env/night.hdr"
+    }
 
     fun configFor(timeOfDay: TimeOfDay): LightingConfig = when (timeOfDay) {
         TimeOfDay.DAY -> LightingConfig(
             sunDirection = normalize(0.42f, -0.76f, 0.49f),
             sunColor = floatArrayOf(1.0f, 0.96f, 0.90f),
-            sunIntensity = 115_000f,
-            iblIntensity = 26_000f,
+            sunIntensity = 110_000f,
+            iblIntensity = 24_000f,
             irradianceRgb = floatArrayOf(0.76f, 0.84f, 0.96f),
-            skyboxIntensity = 28_000f,
+            skyboxIntensity = 26_000f,
             exposureAperture = 16.0f,
             exposureShutter = 1.0f / 125.0f,
             exposureIso = 100.0f,
-            fogColor = floatArrayOf(0.58f, 0.72f, 0.88f),
-            fogDensity = 0.0022f,
-            fogDistance = 45.0f,
-            fogMaxOpacity = 0.68f,
+            fogColor = floatArrayOf(0.62f, 0.74f, 0.88f),
+            fogDensity = 0.0020f,
+            fogDistance = 50.0f,
+            fogMaxOpacity = 0.62f,
+            bloomEnabled = false,
             bloomStrength = 0.08f,
             headlightsOn = false
         )
@@ -98,58 +110,46 @@ object EnvironmentFactory {
         TimeOfDay.SUNSET -> LightingConfig(
             sunDirection = normalize(0.72f, -0.20f, 0.66f),
             sunColor = floatArrayOf(1.0f, 0.60f, 0.30f),
-            sunIntensity = 78_000f,
-            iblIntensity = 19_000f,
+            sunIntensity = 72_000f,
+            iblIntensity = 18_000f,
             irradianceRgb = floatArrayOf(0.88f, 0.56f, 0.38f),
-            skyboxIntensity = 24_000f,
+            skyboxIntensity = 22_000f,
             exposureAperture = 11.0f,
             exposureShutter = 1.0f / 125.0f,
             exposureIso = 100.0f,
             fogColor = floatArrayOf(0.82f, 0.50f, 0.34f),
-            fogDensity = 0.0032f,
-            fogDistance = 30.0f,
-            fogMaxOpacity = 0.78f,
-            bloomStrength = 0.16f,
+            fogDensity = 0.0030f,
+            fogDistance = 32.0f,
+            fogMaxOpacity = 0.74f,
+            bloomEnabled = true,
+            bloomStrength = 0.14f,
             headlightsOn = true
         )
 
         TimeOfDay.NIGHT -> LightingConfig(
             sunDirection = normalize(-0.40f, -0.62f, 0.67f),
-            sunColor = floatArrayOf(0.52f, 0.64f, 0.92f),
-            sunIntensity = 4_200f,
-            iblIntensity = 5_200f,
-            irradianceRgb = floatArrayOf(0.18f, 0.24f, 0.42f),
-            skyboxIntensity = 9_000f,
-            exposureAperture = 4.0f,
-            exposureShutter = 1.0f / 60.0f,
-            exposureIso = 200.0f,
-            fogColor = floatArrayOf(0.03f, 0.05f, 0.09f),
-            fogDensity = 0.0048f,
-            fogDistance = 18.0f,
-            fogMaxOpacity = 0.85f,
-            bloomStrength = 0.26f,
+            sunColor = floatArrayOf(0.50f, 0.64f, 0.94f),
+            sunIntensity = 3_800f,
+            iblIntensity = 2_800f,
+            irradianceRgb = floatArrayOf(0.14f, 0.20f, 0.36f),
+            skyboxIntensity = 2_600f,
+            exposureAperture = 16.0f,
+            exposureShutter = 1.0f / 125.0f,
+            exposureIso = 100.0f,
+            fogColor = floatArrayOf(0.025f, 0.04f, 0.085f),
+            fogDensity = 0.0038f,
+            fogDistance = 26.0f,
+            fogMaxOpacity = 0.80f,
+            bloomEnabled = true,
+            bloomStrength = 0.16f,
             headlightsOn = true
         )
     }
 
-    fun buildEnvironment(engine: Engine, timeOfDay: TimeOfDay): SceneEnvironment {
+    fun buildEnvironment(context: Context, engine: Engine, timeOfDay: TimeOfDay): SceneEnvironment {
         val cfg = configFor(timeOfDay)
-        val equirectPixels = generateEquirectangularSky(timeOfDay, cfg)
-
-        val equirectTexture = Texture.Builder()
-            .width(EQUIRECT_WIDTH)
-            .height(EQUIRECT_HEIGHT)
-            .levels(0xFF)
-            .sampler(Texture.Sampler.SAMPLER_2D)
-            .format(Texture.InternalFormat.SRGB8_A8)
-            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
-            .build(engine)
-        equirectTexture.setImage(
-            engine,
-            0,
-            Texture.PixelBufferDescriptor(equirectPixels, Texture.Format.RGBA, Texture.Type.UBYTE)
-        )
-        equirectTexture.generateMipmaps(engine)
+        val equirectTexture = loadRealHdri(context, engine, timeOfDay)
+            ?: createProceduralEquirectTexture(engine, timeOfDay, cfg)
 
         val prefilterContext = IBLPrefilterContext(engine)
         val equirectToCube = IBLPrefilterContext.EquirectangularToCubemap(prefilterContext)
@@ -182,6 +182,46 @@ object EnvironmentFactory {
             reflectionsCubemap = reflectionsCubemap,
             config = cfg
         )
+    }
+
+    private fun loadRealHdri(context: Context, engine: Engine, timeOfDay: TimeOfDay): Texture? {
+        val path = hdriAssetPath(timeOfDay)
+        return runCatching {
+            val bytes = context.assets.open(path).use { it.readBytes() }
+            val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
+            buffer.put(bytes)
+            buffer.flip()
+            val texture = HDRLoader.createTexture(engine, buffer, HDRLoader.Options())
+            if (texture != null) {
+                Log.i(TAG, "Loaded photographic Poly Haven HDRI: $path (${bytes.size / 1024} KB)")
+            }
+            texture
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to load HDRI $path, using procedural sky fallback", err)
+        }.getOrNull()
+    }
+
+    private fun createProceduralEquirectTexture(
+        engine: Engine,
+        timeOfDay: TimeOfDay,
+        cfg: LightingConfig
+    ): Texture {
+        val equirectPixels = generateEquirectangularSky(timeOfDay, cfg)
+        val equirectTexture = Texture.Builder()
+            .width(EQUIRECT_WIDTH)
+            .height(EQUIRECT_HEIGHT)
+            .levels(0xFF)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.SRGB8_A8)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
+            .build(engine)
+        equirectTexture.setImage(
+            engine,
+            0,
+            Texture.PixelBufferDescriptor(equirectPixels, Texture.Format.RGBA, Texture.Type.UBYTE)
+        )
+        equirectTexture.generateMipmaps(engine)
+        return equirectTexture
     }
 
     private fun generateEquirectangularSky(timeOfDay: TimeOfDay, cfg: LightingConfig): ByteBuffer {

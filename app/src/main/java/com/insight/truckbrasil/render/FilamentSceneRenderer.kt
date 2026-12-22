@@ -47,6 +47,8 @@ class FilamentSceneRenderer(
     private val onHudUpdate: (TelemetrySnapshot, Int) -> Unit
 ) {
 
+    private val appContext: Context = context.applicationContext
+
     companion object {
         init {
             Utils.init()
@@ -266,14 +268,24 @@ class FilamentSceneRenderer(
         view.isPostProcessingEnabled = true
         view.antiAliasing = View.AntiAliasing.FXAA
         view.colorGrading = colorGrading
+
+        // Dynamic resolution scaling keeps mid-range GPUs (e.g. Adreno 610) close to 60 FPS.
+        val dynRes = View.DynamicResolutionOptions().apply {
+            enabled = true
+            minScale = 0.68f
+            maxScale = 0.85f
+            homogeneousScaling = true
+            quality = View.QualityLevel.MEDIUM
+        }
+        view.setDynamicResolutionOptions(dynRes)
     }
 
     private fun createLights() {
         sunEntity = EntityManager.get().create()
         val shadowOptions = LightManager.ShadowOptions().apply {
             mapSize = 1024
-            shadowCascades = 3
-            shadowFar = 140.0f
+            shadowCascades = 2
+            shadowFar = 90.0f
             constantBias = 0.001f
             normalBias = 1.0f
         }
@@ -310,7 +322,7 @@ class FilamentSceneRenderer(
     private fun applyEnvironment(mode: TimeOfDay) {
         activeTimeOfDay = mode
         val previous = currentEnvironment
-        val next = EnvironmentFactory.buildEnvironment(engine, mode)
+        val next = EnvironmentFactory.buildEnvironment(appContext, engine, mode)
         currentEnvironment = next
         scene.skybox = next.skybox
         scene.indirectLight = next.indirectLight
@@ -341,14 +353,20 @@ class FilamentSceneRenderer(
         view.setFogOptions(fog)
 
         val bloom = View.BloomOptions().apply {
-            enabled = true
+            enabled = cfg.bloomEnabled
             strength = cfg.bloomStrength
+            resolution = 120
+            levels = 3
             threshold = true
             highlight = 12.0f
         }
         view.setBloomOptions(bloom)
 
-        val headIntensity = if (cfg.headlightsOn) 115_000f else 0f
+        val headIntensity = when (mode) {
+            TimeOfDay.DAY -> 0f
+            TimeOfDay.SUNSET -> 220_000f
+            TimeOfDay.NIGHT -> 4_800_000f
+        }
         val leftInst = lm.getInstance(headlightLeftEntity)
         val rightInst = lm.getInstance(headlightRightEntity)
         if (leftInst != 0) lm.setIntensity(leftInst, headIntensity)
@@ -359,12 +377,16 @@ class FilamentSceneRenderer(
     }
 
     private fun buildTextures() {
-        asphaltTextures = ProceduralTextureFactory.createAsphaltSet(engine, size = 512).also {
-            createdTextureSets.add(it)
-        }
-        grassTextures = ProceduralTextureFactory.createGrassSet(engine, size = 512).also {
-            createdTextureSets.add(it)
-        }
+        asphaltTextures = (
+            ProceduralTextureFactory.loadPbrTextureSetFromAssets(appContext, engine, "asphalt")
+                ?: ProceduralTextureFactory.createAsphaltSet(engine, size = 512)
+            ).also { createdTextureSets.add(it) }
+
+        grassTextures = (
+            ProceduralTextureFactory.loadPbrTextureSetFromAssets(appContext, engine, "grass")
+                ?: ProceduralTextureFactory.createGrassSet(engine, size = 512)
+            ).also { createdTextureSets.add(it) }
+
         tireTextures = ProceduralTextureFactory.createTireTreadSet(engine, size = 256).also {
             createdTextureSets.add(it)
         }
@@ -393,6 +415,8 @@ class FilamentSceneRenderer(
             normalUV = 0
             hasMetallicRoughnessTexture = textures?.metallicRoughness != null
             metallicRoughnessUV = 0
+            hasOcclusionTexture = textures?.isArm == true
+            aoUV = 0
             hasClearCoat = clearCoat > 0.01f
         }
         val uvMap = IntArray(8) { 0 }
@@ -415,6 +439,11 @@ class FilamentSceneRenderer(
             if (mr != null) {
                 instance.setParameter("metallicRoughnessIndex", 0)
                 instance.setParameter("metallicRoughnessMap", mr, tiledSampler)
+                if (textures.isArm) {
+                    instance.setParameter("aoIndex", 0)
+                    instance.setParameter("occlusionMap", mr, tiledSampler)
+                    setOptionalFloat(instance, "aoStrength", 0.85f)
+                }
             } else {
                 instance.setParameter("metallicRoughnessIndex", -1)
             }
@@ -510,8 +539,8 @@ class FilamentSceneRenderer(
     }
 
     private fun buildEnvironment() {
-        val grassMat = createPbrMaterial(1.0f, 1.0f, 1.0f, 0.0f, 0.94f, textures = grassTextures)
-        val asphaltMat = createPbrMaterial(1.0f, 1.0f, 1.0f, 0.0f, 1.0f, textures = asphaltTextures)
+        val grassMat = createPbrMaterial(0.95f, 0.98f, 0.90f, 0.0f, 1.0f, textures = grassTextures)
+        val asphaltMat = createPbrMaterial(0.85f, 0.85f, 0.86f, 0.0f, 1.0f, textures = asphaltTextures)
         val dirtShoulderMat = createPbrMaterial(0.42f, 0.31f, 0.20f, 0.0f, 0.94f)
         val yellowLineMat = createPbrMaterial(0.95f, 0.74f, 0.06f, 0.0f, 0.55f)
         val whiteLineMat = createPbrMaterial(0.92f, 0.92f, 0.90f, 0.0f, 0.58f)
@@ -523,81 +552,92 @@ class FilamentSceneRenderer(
         val treeFoliageMidMat = createPbrMaterial(0.15f, 0.40f, 0.12f, 0.0f, 0.85f)
         val treeFoliageLightMat = createPbrMaterial(0.22f, 0.48f, 0.15f, 0.0f, 0.84f)
 
-        // Wide tropical Brazilian terrain floor with tiled PBR albedo + normal map.
-        spawnBox(800f, 0.2f, 1600f, grassMat, 0f, -0.14f, 200f, castShadows = false, uvScaleU = 28f, uvScaleV = 56f)
+        // Wide tropical Brazilian terrain floor with photographed Poly Haven PBR maps.
+        spawnBox(800f, 0.2f, 1600f, grassMat, 0f, -0.14f, 200f, castShadows = false, uvScaleU = 45f, uvScaleV = 90f)
 
-        // Gravel/dirt highway shoulders flanking the asphalt ribbon.
-        spawnBox(2.4f, 0.07f, 1600f, dirtShoulderMat, 6.7f, -0.025f, 200f, castShadows = false)
-        spawnBox(2.4f, 0.07f, 1600f, dirtShoulderMat, -6.7f, -0.025f, 200f, castShadows = false)
+        // Two-lane Brazilian BR highway asphalt with photographed cracked asphalt PBR maps.
+        spawnBox(11.0f, 0.08f, 1600f, asphaltMat, 0f, -0.02f, 200f, castShadows = false, uvScaleU = 2.0f, uvScaleV = 260.0f)
 
-        // Two-lane Brazilian BR highway asphalt with twin wheel-wear tracks & normal grain.
-        spawnBox(11.0f, 0.08f, 1600f, asphaltMat, 0f, -0.02f, 200f, castShadows = false, uvScaleU = 1f, uvScaleV = 120f)
-
-        // Shoulder white lines.
-        spawnBox(0.18f, 0.015f, 1600f, whiteLineMat, -5.0f, 0.022f, 200f, castShadows = false)
-        spawnBox(0.18f, 0.015f, 1600f, whiteLineMat, 5.0f, 0.022f, 200f, castShadows = false)
-
-        // Dashed yellow centerline (DNIT highway standard).
-        val stripeMesh = ProceduralMeshBuilder.createBox(engine, 0.22f, 0.015f, 3.8f)
-        createdMeshes.add(stripeMesh)
-        for (z in -40..420 step 10) {
-            spawnMesh(stripeMesh, yellowLineMat, 0f, 0.022f, z.toFloat(), castShadows = false)
+        // Gravel/dirt highway shoulders batched into 1 draw call.
+        val shoulderBatch = MeshBatcher().apply {
+            addBox(2.4f, 0.07f, 1600f, 6.7f, -0.025f, 200f)
+            addBox(2.4f, 0.07f, 1600f, -6.7f, -0.025f, 200f)
         }
+        val shoulderMesh = shoulderBatch.build(engine).also { createdMeshes.add(it) }
+        spawnMesh(shoulderMesh, dirtShoulderMat, 0f, 0f, 0f, castShadows = false)
 
-        // Physical speed bumps ("lombadas") with alternating yellow/black stripes.
-        val bumpStripMesh = ProceduralMeshBuilder.createBox(engine, 1.4f, 0.24f, 2.2f)
-        createdMeshes.add(bumpStripMesh)
+        // Shoulder white lines + DNIT gantry border batched into 1 draw call.
+        val gantryZ = 52.0f
+        val whiteBatch = MeshBatcher().apply {
+            addBox(0.18f, 0.015f, 1600f, -5.0f, 0.022f, 200f)
+            addBox(0.18f, 0.015f, 1600f, 5.0f, 0.022f, 200f)
+            addBox(6.95f, 0.12f, 0.20f, 0f, 7.82f, gantryZ - 0.22f)
+            addBox(6.95f, 0.12f, 0.20f, 0f, 6.08f, gantryZ - 0.22f)
+        }
+        val whiteMesh = whiteBatch.build(engine).also { createdMeshes.add(it) }
+        spawnMesh(whiteMesh, whiteLineMat, 0f, 0f, 0f, castShadows = false)
+
+        // All dashed yellow centerline stripes + speed bump yellow stripes batched into 1 draw call.
+        val yellowBatch = MeshBatcher()
+        for (z in -40..420 step 10) {
+            yellowBatch.addBox(0.22f, 0.015f, 3.8f, 0f, 0.022f, z.toFloat())
+        }
+        val bumpDarkBatch = MeshBatcher()
         for (bumpZ in floatArrayOf(32.0f, 75.0f)) {
             for (s in -3..3) {
-                val mat = if ((s and 1) == 0) yellowLineMat else bumpDarkMat
-                spawnMesh(bumpStripMesh, mat, s * 1.45f, 0.0f, bumpZ)
+                if ((s and 1) == 0) {
+                    yellowBatch.addBox(1.4f, 0.24f, 2.2f, s * 1.45f, 0.0f, bumpZ)
+                } else {
+                    bumpDarkBatch.addBox(1.4f, 0.24f, 2.2f, s * 1.45f, 0.0f, bumpZ)
+                }
             }
         }
+        spawnMesh(yellowBatch.build(engine).also { createdMeshes.add(it) }, yellowLineMat, 0f, 0f, 0f, castShadows = false)
+        spawnMesh(bumpDarkBatch.build(engine).also { createdMeshes.add(it) }, bumpDarkMat, 0f, 0f, 0f, castShadows = false)
 
-        // Metallic W-beam guardrails & posts along both highway edges.
-        val railMesh = ProceduralMeshBuilder.createBox(engine, 0.14f, 0.34f, 380f)
-        val postMesh = ProceduralMeshBuilder.createCylinderY(engine, 0.07f, 1.15f, segments = 8)
-        createdMeshes.addAll(listOf(railMesh, postMesh))
-        spawnMesh(railMesh, guardrailMat, 7.65f, 0.68f, 150f)
-        spawnMesh(railMesh, guardrailMat, -7.65f, 0.68f, 150f)
-        for (z in -20..320 step 12) {
-            spawnMesh(postMesh, guardrailMat, 7.72f, 0.42f, z.toFloat())
-            spawnMesh(postMesh, guardrailMat, -7.72f, 0.42f, z.toFloat())
+        // All metallic W-beam guardrails, posts & DNIT overhead gantry frame batched into 1 draw call.
+        val metalBatch = MeshBatcher().apply {
+            addBox(0.14f, 0.34f, 380f, 7.65f, 0.68f, 150f)
+            addBox(0.14f, 0.34f, 380f, -7.65f, 0.68f, 150f)
+            for (z in -20..320 step 12) {
+                addCylinderY(0.07f, 1.15f, 7.72f, 0.42f, z.toFloat(), segments = 6)
+                addCylinderY(0.07f, 1.15f, -7.72f, 0.42f, z.toFloat(), segments = 6)
+            }
+            addCylinderY(0.22f, 7.2f, 8.2f, 3.6f, gantryZ, segments = 10)
+            addCylinderY(0.22f, 7.2f, -8.2f, 3.6f, gantryZ, segments = 10)
+            addBox(16.8f, 0.36f, 0.36f, 0f, 6.85f, gantryZ)
         }
+        spawnMesh(metalBatch.build(engine).also { createdMeshes.add(it) }, guardrailMat, 0f, 0f, 0f, castShadows = false)
 
-        // Brazilian DNIT green overhead highway gantry sign ("BR-116").
-        val gantryZ = 52.0f
-        val gantryLegMesh = ProceduralMeshBuilder.createCylinderY(engine, 0.22f, 7.2f, segments = 12)
-        createdMeshes.add(gantryLegMesh)
-        spawnMesh(gantryLegMesh, guardrailMat, 8.2f, 3.6f, gantryZ)
-        spawnMesh(gantryLegMesh, guardrailMat, -8.2f, 3.6f, gantryZ)
-        spawnBox(16.8f, 0.36f, 0.36f, guardrailMat, 0f, 6.85f, gantryZ)
-        spawnBox(6.8f, 1.75f, 0.16f, gantryGreenMat, 0f, 6.95f, gantryZ - 0.22f)
-        spawnBox(6.95f, 0.12f, 0.20f, whiteLineMat, 0f, 7.82f, gantryZ - 0.22f)
-        spawnBox(6.95f, 0.12f, 0.20f, whiteLineMat, 0f, 6.08f, gantryZ - 0.22f)
+        // DNIT green overhead highway sign panel.
+        spawnBox(6.8f, 1.75f, 0.16f, gantryGreenMat, 0f, 6.95f, gantryZ - 0.22f, castShadows = false)
 
-        // Multi-tier tropical trees for richer silhouette & depth cues.
-        val trunkMesh = ProceduralMeshBuilder.createCylinderY(engine, 0.28f, 3.6f, segments = 10)
-        val canopyBaseMesh = ProceduralMeshBuilder.createCylinderY(engine, 2.3f, 2.0f, segments = 10)
-        val canopyMidMesh = ProceduralMeshBuilder.createCylinderY(engine, 1.85f, 1.9f, segments = 10)
-        val canopyTopMesh = ProceduralMeshBuilder.createCylinderY(engine, 1.15f, 1.6f, segments = 10)
-        createdMeshes.addAll(listOf(trunkMesh, canopyBaseMesh, canopyMidMesh, canopyTopMesh))
+        // All multi-tier tropical trees batched into 4 draw calls (1 trunk + 3 foliage layers).
+        val trunkBatch = MeshBatcher()
+        val canopyBaseBatch = MeshBatcher()
+        val canopyMidBatch = MeshBatcher()
+        val canopyTopBatch = MeshBatcher()
 
         for (z in -10..340 step 22) {
             val leftX = -12.8f - (z % 9) * 0.8f
             val rightX = 12.8f + ((z + 5) % 9) * 0.8f
 
-            spawnMesh(trunkMesh, treeTrunkMat, leftX, 1.8f, z.toFloat())
-            spawnMesh(canopyBaseMesh, treeFoliageDarkMat, leftX, 3.6f, z.toFloat())
-            spawnMesh(canopyMidMesh, treeFoliageMidMat, leftX + 0.35f, 4.9f, z.toFloat() - 0.2f)
-            spawnMesh(canopyTopMesh, treeFoliageLightMat, leftX - 0.15f, 6.0f, z.toFloat() + 0.1f)
+            trunkBatch.addCylinderY(0.28f, 3.6f, leftX, 1.8f, z.toFloat(), segments = 8)
+            canopyBaseBatch.addCylinderY(2.3f, 2.0f, leftX, 3.6f, z.toFloat(), segments = 8)
+            canopyMidBatch.addCylinderY(1.85f, 1.9f, leftX + 0.35f, 4.9f, z.toFloat() - 0.2f, segments = 8)
+            canopyTopBatch.addCylinderY(1.15f, 1.6f, leftX - 0.15f, 6.0f, z.toFloat() + 0.1f, segments = 8)
 
             val rz = z + 11f
-            spawnMesh(trunkMesh, treeTrunkMat, rightX, 1.8f, rz)
-            spawnMesh(canopyBaseMesh, treeFoliageDarkMat, rightX, 3.6f, rz)
-            spawnMesh(canopyMidMesh, treeFoliageMidMat, rightX - 0.35f, 4.9f, rz + 0.2f)
-            spawnMesh(canopyTopMesh, treeFoliageLightMat, rightX + 0.2f, 6.0f, rz - 0.15f)
+            trunkBatch.addCylinderY(0.28f, 3.6f, rightX, 1.8f, rz, segments = 8)
+            canopyBaseBatch.addCylinderY(2.3f, 2.0f, rightX, 3.6f, rz, segments = 8)
+            canopyMidBatch.addCylinderY(1.85f, 1.9f, rightX - 0.35f, 4.9f, rz + 0.2f, segments = 8)
+            canopyTopBatch.addCylinderY(1.15f, 1.6f, rightX + 0.2f, 6.0f, rz - 0.15f, segments = 8)
         }
+
+        spawnMesh(trunkBatch.build(engine).also { createdMeshes.add(it) }, treeTrunkMat, 0f, 0f, 0f, castShadows = true)
+        spawnMesh(canopyBaseBatch.build(engine).also { createdMeshes.add(it) }, treeFoliageDarkMat, 0f, 0f, 0f, castShadows = true)
+        spawnMesh(canopyMidBatch.build(engine).also { createdMeshes.add(it) }, treeFoliageMidMat, 0f, 0f, 0f, castShadows = true)
+        spawnMesh(canopyTopBatch.build(engine).also { createdMeshes.add(it) }, treeFoliageLightMat, 0f, 0f, 0f, castShadows = false)
     }
 
     private fun buildTruckOrLoadGltf() {
@@ -664,64 +704,77 @@ class FilamentSceneRenderer(
         // Root chassis entity synced directly from Jolt Physics slot 0.
         chassisEntity = spawnBox(2.25f, 0.50f, 7.0f, chassisSteelMat, 0f, 1.55f, 0f)
 
-        // Undercarriage frame rails, axles, mudguards, and side steps.
-        spawnBox(0.32f, 0.46f, 6.6f, darkTrimMat, 0.65f, -0.35f, 0f, parentEntity = chassisEntity)
-        spawnBox(0.32f, 0.46f, 6.6f, darkTrimMat, -0.65f, -0.35f, 0f, parentEntity = chassisEntity)
-        spawnBox(2.15f, 0.22f, 0.26f, darkTrimMat, 0f, -0.78f, 2.35f, parentEntity = chassisEntity)
-        spawnBox(2.15f, 0.24f, 0.30f, darkTrimMat, 0f, -0.78f, -1.25f, parentEntity = chassisEntity)
-        spawnBox(2.15f, 0.24f, 0.30f, darkTrimMat, 0f, -0.78f, -2.55f, parentEntity = chassisEntity)
-        spawnBox(0.46f, 0.22f, 2.65f, darkTrimMat, 1.12f, -0.22f, -1.90f, parentEntity = chassisEntity)
-        spawnBox(0.46f, 0.22f, 2.65f, darkTrimMat, -1.12f, -0.22f, -1.90f, parentEntity = chassisEntity)
-        spawnBox(0.44f, 0.50f, 0.06f, darkTrimMat, 1.12f, -0.58f, -3.22f, parentEntity = chassisEntity)
-        spawnBox(0.44f, 0.50f, 0.06f, darkTrimMat, -1.12f, -0.58f, -3.22f, parentEntity = chassisEntity)
+        // Batched dark trim undercarriage (frame rails, axles, mudguards, mudflaps, steps, sun visor, grille, mirrors).
+        val darkTrimBatch = MeshBatcher().apply {
+            addBox(0.32f, 0.46f, 6.6f, 0.65f, -0.35f, 0f)
+            addBox(0.32f, 0.46f, 6.6f, -0.65f, -0.35f, 0f)
+            addBox(2.15f, 0.22f, 0.26f, 0f, -0.78f, 2.35f)
+            addBox(2.15f, 0.24f, 0.30f, 0f, -0.78f, -1.25f)
+            addBox(2.15f, 0.24f, 0.30f, 0f, -0.78f, -2.55f)
+            addBox(0.46f, 0.22f, 2.65f, 1.12f, -0.22f, -1.90f)
+            addBox(0.46f, 0.22f, 2.65f, -1.12f, -0.22f, -1.90f)
+            addBox(0.44f, 0.50f, 0.06f, 1.12f, -0.58f, -3.22f)
+            addBox(0.44f, 0.50f, 0.06f, -1.12f, -0.58f, -3.22f)
+            addBox(0.32f, 0.48f, 1.05f, 1.24f, -0.25f, 2.15f)
+            addBox(0.32f, 0.48f, 1.05f, -1.24f, -0.25f, 2.15f)
+            addBox(2.46f, 0.14f, 0.38f, 0f, 2.52f, 3.45f)
+            addBox(1.86f, 0.96f, 0.10f, 0f, 0.88f, 3.36f)
+            addBox(0.28f, 0.06f, 0.06f, 1.32f, 2.15f, 2.95f)
+            addBox(0.28f, 0.06f, 0.06f, -1.32f, 2.15f, 2.95f)
+            addBox(0.18f, 0.54f, 0.14f, 1.46f, 1.94f, 2.95f)
+            addBox(0.18f, 0.54f, 0.14f, -1.46f, 1.94f, 2.95f)
+        }
+        spawnMesh(darkTrimBatch.build(engine).also { createdMeshes.add(it) }, darkTrimMat, 0f, 0f, 0f, parentEntity = chassisEntity)
         spawnBox(2.50f, 0.54f, 0.38f, chassisSteelMat, 0f, -0.28f, 3.30f, parentEntity = chassisEntity)
-        spawnBox(0.32f, 0.48f, 1.05f, darkTrimMat, 1.24f, -0.25f, 2.15f, parentEntity = chassisEntity)
-        spawnBox(0.32f, 0.48f, 1.05f, darkTrimMat, -1.24f, -0.25f, 2.15f, parentEntity = chassisEntity)
 
         // Sculpted Clear-Coat cab-over body with white highway livery stripe.
         spawnBox(2.48f, 2.35f, 2.65f, cabBluePaintMat, 0f, 1.45f, 2.05f, parentEntity = chassisEntity)
-        spawnBox(2.52f, 0.30f, 2.68f, cabWhitePaintMat, 0f, 1.15f, 2.05f, parentEntity = chassisEntity)
-        spawnBox(2.40f, 0.52f, 1.35f, cabWhitePaintMat, 0f, 2.82f, 1.65f, parentEntity = chassisEntity)
-        // Exterior sun visor & amber roof clearance marker lights.
-        spawnBox(2.46f, 0.14f, 0.38f, darkTrimMat, 0f, 2.52f, 3.45f, parentEntity = chassisEntity)
-        for (x in floatArrayOf(-0.85f, -0.42f, 0f, 0.42f, 0.85f)) {
-            spawnBox(0.14f, 0.08f, 0.08f, amberMat, x, 2.68f, 3.36f, parentEntity = chassisEntity)
+        val whiteCabBatch = MeshBatcher().apply {
+            addBox(2.52f, 0.30f, 2.68f, 0f, 1.15f, 2.05f)
+            addBox(2.40f, 0.52f, 1.35f, 0f, 2.82f, 1.65f)
         }
+        spawnMesh(whiteCabBatch.build(engine).also { createdMeshes.add(it) }, cabWhitePaintMat, 0f, 0f, 0f, parentEntity = chassisEntity)
 
-        // Reflective dark tinted windshield & side cab windows.
-        spawnBox(2.26f, 0.88f, 0.10f, glassMat, 0f, 1.98f, 3.36f, parentEntity = chassisEntity)
-        spawnBox(0.08f, 0.78f, 1.10f, glassMat, 1.24f, 1.98f, 2.55f, parentEntity = chassisEntity)
-        spawnBox(0.08f, 0.78f, 1.10f, glassMat, -1.24f, 1.98f, 2.55f, parentEntity = chassisEntity)
-
-        // Front grille with chrome horizontal slats & chrome bumper.
-        spawnBox(1.86f, 0.96f, 0.10f, darkTrimMat, 0f, 0.88f, 3.36f, parentEntity = chassisEntity)
-        for (gy in floatArrayOf(0.60f, 0.78f, 0.96f, 1.14f)) {
-            spawnBox(1.74f, 0.06f, 0.12f, chromeMat, 0f, gy, 3.38f, parentEntity = chassisEntity)
+        // Amber roof clearance marker lights (batched into 1 draw call).
+        val amberBatch = MeshBatcher().apply {
+            for (x in floatArrayOf(-0.85f, -0.42f, 0f, 0.42f, 0.85f)) {
+                addBox(0.14f, 0.08f, 0.08f, x, 2.68f, 3.36f)
+            }
         }
-        spawnBox(2.54f, 0.40f, 0.24f, chromeMat, 0f, 0.18f, 3.46f, parentEntity = chassisEntity)
+        spawnMesh(amberBatch.build(engine).also { createdMeshes.add(it) }, amberMat, 0f, 0f, 0f, parentEntity = chassisEntity, castShadows = false)
 
-        // Emissive headlights.
-        spawnBox(0.46f, 0.24f, 0.08f, headMat, 0.92f, 0.50f, 3.40f, parentEntity = chassisEntity)
-        spawnBox(0.46f, 0.24f, 0.08f, headMat, -0.92f, 0.50f, 3.40f, parentEntity = chassisEntity)
+        // Reflective dark tinted windshield & side cab windows (batched into 1 draw call).
+        val glassBatch = MeshBatcher().apply {
+            addBox(2.26f, 0.88f, 0.10f, 0f, 1.98f, 3.36f)
+            addBox(0.08f, 0.78f, 1.10f, 1.24f, 1.98f, 2.55f)
+            addBox(0.08f, 0.78f, 1.10f, -1.24f, 1.98f, 2.55f)
+        }
+        spawnMesh(glassBatch.build(engine).also { createdMeshes.add(it) }, glassMat, 0f, 0f, 0f, parentEntity = chassisEntity, castShadows = false)
 
-        // Side-view mirrors on mounting arms (left = +X, right = -X).
-        spawnBox(0.28f, 0.06f, 0.06f, darkTrimMat, 1.32f, 2.15f, 2.95f, parentEntity = chassisEntity)
-        spawnBox(0.28f, 0.06f, 0.06f, darkTrimMat, -1.32f, 2.15f, 2.95f, parentEntity = chassisEntity)
-        spawnBox(0.18f, 0.54f, 0.14f, darkTrimMat, 1.46f, 1.94f, 2.95f, parentEntity = chassisEntity)
-        spawnBox(0.18f, 0.54f, 0.14f, darkTrimMat, -1.46f, 1.94f, 2.95f, parentEntity = chassisEntity)
+        // Chrome grille slats, bumper, exhaust stacks & fifth wheel batched into 1 draw call.
+        val chromeBatch = MeshBatcher().apply {
+            for (gy in floatArrayOf(0.60f, 0.78f, 0.96f, 1.14f)) {
+                addBox(1.74f, 0.06f, 0.12f, 0f, gy, 3.38f)
+            }
+            addBox(2.54f, 0.40f, 0.24f, 0f, 0.18f, 3.46f)
+            addCylinderY(0.08f, 2.75f, 1.18f, 1.55f, 0.58f, segments = 12)
+            addCylinderY(0.08f, 2.75f, -1.18f, 1.55f, 0.58f, segments = 12)
+            addBox(1.12f, 0.18f, 1.16f, 0f, 0.34f, -1.85f)
+        }
+        spawnMesh(chromeBatch.build(engine).also { createdMeshes.add(it) }, chromeMat, 0f, 0f, 0f, parentEntity = chassisEntity)
 
-        // Twin cylindrical reflective chrome vertical exhaust stacks behind cab.
-        val exhaustMesh = ProceduralMeshBuilder.createCylinderY(engine, 0.08f, 2.75f, segments = 14)
-        createdMeshes.add(exhaustMesh)
-        spawnMesh(exhaustMesh, chromeMat, 1.18f, 1.55f, 0.58f, parentEntity = chassisEntity)
-        spawnMesh(exhaustMesh, chromeMat, -1.18f, 1.55f, 0.58f, parentEntity = chassisEntity)
+        // Emissive headlights (batched).
+        val headBatch = MeshBatcher().apply {
+            addBox(0.46f, 0.24f, 0.08f, 0.92f, 0.50f, 3.40f)
+            addBox(0.46f, 0.24f, 0.08f, -0.92f, 0.50f, 3.40f)
+        }
+        spawnMesh(headBatch.build(engine).also { createdMeshes.add(it) }, headMat, 0f, 0f, 0f, parentEntity = chassisEntity, castShadows = false)
 
         // Cylindrical aluminum fuel tanks along frame rails.
-        val tankMesh = ProceduralMeshBuilder.createWheelCylinder(engine, 0.28f, 1.55f, segments = 16)
+        val tankMesh = ProceduralMeshBuilder.createWheelCylinder(engine, 0.28f, 1.55f, segments = 14)
         createdMeshes.add(tankMesh)
         val tankLeft = spawnMesh(tankMesh, chromeMat, 1.18f, -0.08f, 0.10f, parentEntity = chassisEntity)
         val tankRight = spawnMesh(tankMesh, chromeMat, -1.18f, -0.08f, 0.10f, parentEntity = chassisEntity)
-        // Rotate horizontal X-aligned cylinders 90 deg around Y so they run lengthwise along Z.
         val rotY90 = floatArrayOf(
             0f, 0f, -1f, 0f,
             0f, 1f, 0f, 0f,
@@ -733,10 +786,12 @@ class FilamentSceneRenderer(
         rotY90[12] = -1.18f
         tm.setTransform(tm.getInstance(tankRight), rotY90)
 
-        // Rear fifth-wheel coupling plate ("quinta-roda") & emissive brake lights.
-        spawnBox(1.12f, 0.18f, 1.16f, chromeMat, 0f, 0.34f, -1.85f, parentEntity = chassisEntity)
-        spawnBox(0.46f, 0.22f, 0.08f, brakeMat, 0.90f, 0.08f, -3.52f, parentEntity = chassisEntity)
-        spawnBox(0.46f, 0.22f, 0.08f, brakeMat, -0.90f, 0.08f, -3.52f, parentEntity = chassisEntity)
+        // Rear emissive brake lights (batched).
+        val brakeBatch = MeshBatcher().apply {
+            addBox(0.46f, 0.22f, 0.08f, 0.90f, 0.08f, -3.52f)
+            addBox(0.46f, 0.22f, 0.08f, -0.90f, 0.08f, -3.52f)
+        }
+        spawnMesh(brakeBatch.build(engine).also { createdMeshes.add(it) }, brakeMat, 0f, 0f, 0f, parentEntity = chassisEntity, castShadows = false)
 
         // 6 independent tires textured with tread albedo + normal map, plus reflective chrome rims & hubs.
         val wheelMesh = ProceduralMeshBuilder.createWheelCylinder(engine, radius = 0.52f, width = 0.32f, segments = 24)

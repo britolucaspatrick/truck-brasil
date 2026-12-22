@@ -1,8 +1,13 @@
 package com.insight.truckbrasil.render
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Log
 import com.google.android.filament.Engine
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import com.google.android.filament.android.TextureHelper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
@@ -13,7 +18,8 @@ import kotlin.math.sqrt
 class PbrTextureSet(
     val albedo: Texture,
     val normal: Texture,
-    val metallicRoughness: Texture? = null
+    val metallicRoughness: Texture? = null,
+    val isArm: Boolean = false
 ) {
     fun destroy(engine: Engine) {
         engine.destroyTexture(albedo)
@@ -23,11 +29,68 @@ class PbrTextureSet(
 }
 
 /**
- * Generates high-detail tileable PBR texture maps (albedo + tangent-space normal + glTF
- * metallic-roughness) with mipmaps and anisotropic sampling so asphalt, terrain, and rubber
- * tires read realistically even before external KTX2/ASTC asset packs are imported.
+ * Loads real photographic CC0 PBR texture sets from `assets/textures/` (Poly Haven ARM layout:
+ * R = AO, G = Roughness, B = Metallic) with mipmaps and 8x anisotropic filtering, and provides
+ * procedural fallbacks (including tire tread maps).
  */
 object ProceduralTextureFactory {
+
+    private const val TAG = "TruckBrasilTex"
+
+    fun loadPbrTextureSetFromAssets(
+        context: Context,
+        engine: Engine,
+        prefix: String
+    ): PbrTextureSet? {
+        return runCatching {
+            val albedo = loadAssetTexture(context, engine, "textures/${prefix}_diff.jpg", Texture.InternalFormat.SRGB8_A8)
+                ?: return null
+            val normal = loadAssetTexture(context, engine, "textures/${prefix}_nor.jpg", Texture.InternalFormat.RGBA8)
+                ?: run {
+                    engine.destroyTexture(albedo)
+                    return null
+                }
+            val arm = loadAssetTexture(context, engine, "textures/${prefix}_arm.jpg", Texture.InternalFormat.RGBA8)
+            Log.i(TAG, "Loaded photographic PBR texture set: $prefix (arm=${arm != null})")
+            PbrTextureSet(
+                albedo = albedo,
+                normal = normal,
+                metallicRoughness = arm,
+                isArm = arm != null
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to load PBR texture set '$prefix' from assets", err)
+        }.getOrNull()
+    }
+
+    private fun loadAssetTexture(
+        context: Context,
+        engine: Engine,
+        assetPath: String,
+        internalFormat: Texture.InternalFormat
+    ): Texture? {
+        val opts = BitmapFactory.Options().apply {
+            inScaled = false
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+            inPremultiplied = false
+        }
+        val bitmap = context.assets.open(assetPath).use { stream ->
+            BitmapFactory.decodeStream(stream, null, opts)
+        } ?: return null
+
+        val tex = Texture.Builder()
+            .width(bitmap.width)
+            .height(bitmap.height)
+            .levels(0xFF)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(internalFormat)
+            .usage(Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE)
+            .build(engine)
+        TextureHelper.setBitmap(engine, tex, 0, bitmap)
+        bitmap.recycle()
+        tex.generateMipmaps(engine)
+        return tex
+    }
 
     fun createTiledSampler(anisotropy: Float = 8.0f): TextureSampler =
         TextureSampler(

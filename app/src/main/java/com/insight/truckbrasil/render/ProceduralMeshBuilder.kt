@@ -410,3 +410,212 @@ object ProceduralMeshBuilder {
         return vb
     }
 }
+
+/**
+ * Merges static boxes and vertical cylinders sharing the same PBR material into a single
+ * VertexBuffer + IndexBuffer, cutting draw calls dramatically on mobile GPUs (e.g. Adreno 610).
+ */
+class MeshBatcher {
+    private val positions = ArrayList<Float>()
+    private val tangents = ArrayList<Float>()
+    private val uvs = ArrayList<Float>()
+    private val indices = ArrayList<Int>()
+    private val quat = FloatArray(4)
+
+    private var minX = Float.POSITIVE_INFINITY
+    private var minY = Float.POSITIVE_INFINITY
+    private var minZ = Float.POSITIVE_INFINITY
+    private var maxX = Float.NEGATIVE_INFINITY
+    private var maxY = Float.NEGATIVE_INFINITY
+    private var maxZ = Float.NEGATIVE_INFINITY
+
+    val isEmpty: Boolean
+        get() = indices.isEmpty()
+
+    private fun pushVertex(
+        x: Float, y: Float, z: Float,
+        nx: Float, ny: Float, nz: Float,
+        tx: Float, ty: Float, tz: Float,
+        bx: Float, by: Float, bz: Float,
+        u: Float, v: Float
+    ) {
+        positions.add(x)
+        positions.add(y)
+        positions.add(z)
+        if (x < minX) minX = x
+        if (y < minY) minY = y
+        if (z < minZ) minZ = z
+        if (x > maxX) maxX = x
+        if (y > maxY) maxY = y
+        if (z > maxZ) maxZ = z
+        MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
+        tangents.add(quat[0])
+        tangents.add(quat[1])
+        tangents.add(quat[2])
+        tangents.add(quat[3])
+        uvs.add(u)
+        uvs.add(v)
+    }
+
+    fun addBox(
+        width: Float,
+        height: Float,
+        depth: Float,
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        uvScaleU: Float = 1f,
+        uvScaleV: Float = 1f
+    ) {
+        val hx = width * 0.5f
+        val hy = height * 0.5f
+        val hz = depth * 0.5f
+
+        fun face(
+            x0: Float, y0: Float, z0: Float,
+            x1: Float, y1: Float, z1: Float,
+            x2: Float, y2: Float, z2: Float,
+            x3: Float, y3: Float, z3: Float,
+            nx: Float, ny: Float, nz: Float,
+            tx: Float, ty: Float, tz: Float,
+            bx: Float, by: Float, bz: Float
+        ) {
+            val base = positions.size / 3
+            pushVertex(cx + x0, cy + y0, cz + z0, nx, ny, nz, tx, ty, tz, bx, by, bz, 0f, 0f)
+            pushVertex(cx + x1, cy + y1, cz + z1, nx, ny, nz, tx, ty, tz, bx, by, bz, uvScaleU, 0f)
+            pushVertex(cx + x2, cy + y2, cz + z2, nx, ny, nz, tx, ty, tz, bx, by, bz, uvScaleU, uvScaleV)
+            pushVertex(cx + x3, cy + y3, cz + z3, nx, ny, nz, tx, ty, tz, bx, by, bz, 0f, uvScaleV)
+            indices.add(base)
+            indices.add(base + 1)
+            indices.add(base + 2)
+            indices.add(base)
+            indices.add(base + 2)
+            indices.add(base + 3)
+        }
+
+        // +Z, -Z, +X, -X, +Y, -Y
+        face(-hx, -hy, hz, hx, -hy, hz, hx, hy, hz, -hx, hy, hz, 0f, 0f, 1f, 1f, 0f, 0f, 0f, 1f, 0f)
+        face(hx, -hy, -hz, -hx, -hy, -hz, -hx, hy, -hz, hx, hy, -hz, 0f, 0f, -1f, -1f, 0f, 0f, 0f, 1f, 0f)
+        face(hx, -hy, hz, hx, -hy, -hz, hx, hy, -hz, hx, hy, hz, 1f, 0f, 0f, 0f, 0f, -1f, 0f, 1f, 0f)
+        face(-hx, -hy, -hz, -hx, -hy, hz, -hx, hy, hz, -hx, hy, -hz, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 1f, 0f)
+        face(-hx, hy, hz, hx, hy, hz, hx, hy, -hz, -hx, hy, -hz, 0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, -1f)
+        face(-hx, -hy, -hz, hx, -hy, -hz, hx, -hy, hz, -hx, -hy, hz, 0f, -1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+    }
+
+    fun addCylinderY(
+        radius: Float,
+        height: Float,
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        segments: Int = 10
+    ) {
+        val hh = height * 0.5f
+        for (i in 0 until segments) {
+            val a0 = (2.0 * PI * i / segments).toFloat()
+            val a1 = (2.0 * PI * (i + 1) / segments).toFloat()
+            val x0 = cos(a0)
+            val z0 = sin(a0)
+            val x1 = cos(a1)
+            val z1 = sin(a1)
+            val u0 = i.toFloat() / segments
+            val u1 = (i + 1).toFloat() / segments
+            val base = positions.size / 3
+
+            pushVertex(cx + x0 * radius, cy - hh, cz + z0 * radius, x0, 0f, z0, -z0, 0f, x0, 0f, 1f, 0f, u0, 0f)
+            pushVertex(cx + x1 * radius, cy - hh, cz + z1 * radius, x1, 0f, z1, -z1, 0f, x1, 0f, 1f, 0f, u1, 0f)
+            pushVertex(cx + x1 * radius, cy + hh, cz + z1 * radius, x1, 0f, z1, -z1, 0f, x1, 0f, 1f, 0f, u1, 1f)
+            pushVertex(cx + x0 * radius, cy + hh, cz + z0 * radius, x0, 0f, z0, -z0, 0f, x0, 0f, 1f, 0f, u0, 1f)
+
+            indices.add(base)
+            indices.add(base + 2)
+            indices.add(base + 1)
+            indices.add(base)
+            indices.add(base + 3)
+            indices.add(base + 2)
+        }
+
+        for (side in intArrayOf(1, -1)) {
+            val sy = cy + hh * side
+            val ny = side.toFloat()
+            val center = positions.size / 3
+            pushVertex(cx, sy, cz, 0f, ny, 0f, 1f, 0f, 0f, 0f, 0f, -ny, 0.5f, 0.5f)
+            for (i in 0 until segments) {
+                val a = (2.0 * PI * i / segments).toFloat()
+                pushVertex(cx + cos(a) * radius, sy, cz + sin(a) * radius, 0f, ny, 0f, 1f, 0f, 0f, 0f, 0f, -ny, 0.5f, 0.5f)
+            }
+            for (i in 0 until segments) {
+                val next = (i + 1) % segments
+                if (side > 0) {
+                    indices.add(center)
+                    indices.add(center + 1 + next)
+                    indices.add(center + 1 + i)
+                } else {
+                    indices.add(center)
+                    indices.add(center + 1 + i)
+                    indices.add(center + 1 + next)
+                }
+            }
+        }
+    }
+
+    fun build(engine: Engine): MeshBuffers {
+        val vertexCount = positions.size / 3
+        val indexCount = indices.size
+        val useUint = vertexCount > 65000
+
+        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
+        positions.forEach { posBuffer.putFloat(it) }
+        posBuffer.flip()
+
+        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
+        tangents.forEach { tanBuffer.putFloat(it) }
+        tanBuffer.flip()
+
+        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
+        uvs.forEach { uvBuffer.putFloat(it) }
+        uvBuffer.flip()
+
+        val colorBuffer = ByteBuffer.allocateDirect(vertexCount * 4).order(ByteOrder.nativeOrder())
+        for (i in 0 until vertexCount * 4) {
+            colorBuffer.put(0xFF.toByte())
+        }
+        colorBuffer.flip()
+
+        val vb = VertexBuffer.Builder()
+            .vertexCount(vertexCount)
+            .bufferCount(4)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 2, VertexBuffer.AttributeType.UBYTE4, 0, 4)
+            .normalized(VertexBuffer.VertexAttribute.COLOR)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 3, VertexBuffer.AttributeType.FLOAT2, 0, 8)
+            .build(engine)
+        vb.setBufferAt(engine, 0, posBuffer)
+        vb.setBufferAt(engine, 1, tanBuffer)
+        vb.setBufferAt(engine, 2, colorBuffer)
+        vb.setBufferAt(engine, 3, uvBuffer)
+
+        val idxBuffer = ByteBuffer.allocateDirect(indexCount * if (useUint) 4 else 2).order(ByteOrder.nativeOrder())
+        if (useUint) {
+            indices.forEach { idxBuffer.putInt(it) }
+        } else {
+            indices.forEach { idxBuffer.putShort(it.toShort()) }
+        }
+        idxBuffer.flip()
+
+        val ib = IndexBuffer.Builder()
+            .indexCount(indexCount)
+            .bufferType(if (useUint) IndexBuffer.Builder.IndexType.UINT else IndexBuffer.Builder.IndexType.USHORT)
+            .build(engine)
+        ib.setBuffer(engine, idxBuffer)
+
+        val cx = (minX + maxX) * 0.5f
+        val cy = (minY + maxY) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        val hx = (maxX - minX) * 0.5f
+        val hy = (maxY - minY) * 0.5f
+        val hz = (maxZ - minZ) * 0.5f
+        return MeshBuffers(vb, ib, indexCount, Box(cx, cy, cz, hx, hy, hz))
+    }
+}
