@@ -155,7 +155,7 @@ namespace TruckBrasil.UI
 
             if (m_routeButtonLabel != null)
             {
-                m_routeButtonLabel.text = m_cesiumMapManager != null ? "ROTA 3D" : "BR-116";
+                m_routeButtonLabel.text = "ROTA 3D";
             }
         }
 

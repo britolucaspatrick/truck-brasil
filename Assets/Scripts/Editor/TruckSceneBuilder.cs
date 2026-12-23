@@ -131,7 +131,7 @@ namespace TruckBrasil.Editor
             tilesetObj.transform.SetParent(cesiumGeoObj.transform, false);
             Cesium3DTileset tileset = tilesetObj.AddComponent<Cesium3DTileset>();
             tileset.ionAssetID = 2275207; // Google Photorealistic 3D Tiles
-            tileset.createPhysicsMeshes = true;
+            tileset.createPhysicsMeshes = false;
             tileset.maximumScreenSpaceError = 16.0f;
 
             BrazilMapLocation initialLoc = BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR116_SerraDasAraras);
@@ -368,9 +368,8 @@ namespace TruckBrasil.Editor
             cam.clearFlags = UnityEngine.CameraClearFlags.Skybox;
             cam.fieldOfView = 62f;
             cam.nearClipPlane = 0.25f;
-            cam.farClipPlane = 1200f;
+            cam.farClipPlane = 2500f;
             camObj.AddComponent<UniversalAdditionalCameraData>();
-            camObj.AddComponent<CesiumOriginShift>();
             camObj.AddComponent<AudioListener>();
             TruckCameraController camController = camObj.AddComponent<TruckCameraController>();
 

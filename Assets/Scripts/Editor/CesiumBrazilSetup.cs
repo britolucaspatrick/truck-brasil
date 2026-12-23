@@ -37,15 +37,8 @@ namespace TruckBrasil.Editor
                 tilesetObj.transform.SetParent(georef.transform, false);
                 tileset = tilesetObj.AddComponent<Cesium3DTileset>();
                 tileset.ionAssetID = GooglePhotorealistic3DTilesAssetId;
-                tileset.createPhysicsMeshes = true;
+                tileset.createPhysicsMeshes = false;
                 tileset.maximumScreenSpaceError = 16.0f;
-            }
-
-            // Attach CesiumOriginShift to main camera so floating point precision stays crisp while driving
-            UnityEngine.Camera mainCam = UnityEngine.Camera.main;
-            if (mainCam != null && mainCam.GetComponent<CesiumOriginShift>() == null)
-            {
-                mainCam.gameObject.AddComponent<CesiumOriginShift>();
             }
 
             mapManager.ApplyPreset(BrazilHighwayPreset.BR116_SerraDasAraras);
