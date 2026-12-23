@@ -57,3 +57,7 @@ Desktop.ini
 crashlytics-build.properties
 sysinfo.txt
 /.utmp
+*.log
+/aa_BackUpThisFolder_ButDontShipItWithYourGame/
+/Assets/CesiumSettings/
+/Packages/com.cesium.unity/
