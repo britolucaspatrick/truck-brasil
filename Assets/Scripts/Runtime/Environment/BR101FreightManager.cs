@@ -111,7 +111,7 @@ namespace TruckBrasil.Environment
         {
             const int tollFee = 18;
             BalanceReais = Mathf.Max(0, BalanceReais - tollFee);
-            ShowNotification($"PEDAGIO TAG SEM PARAR: -R$ {tollFee}  |  SALDO: R$ {BalanceReais:N0}");
+            ShowNotification($"PEDAGIO TAG ELETRONICA: -R$ {tollFee}  |  SALDO: R$ {BalanceReais:N0}");
         }
 
         private void HandleFuelStation()

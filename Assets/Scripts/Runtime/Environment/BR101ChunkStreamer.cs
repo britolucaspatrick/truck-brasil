@@ -12,6 +12,7 @@ namespace TruckBrasil.Environment
     /// Mantém apenas 5 chunks ativos simultaneamente (2 km visíveis) para garantir 60 FPS constantes no Android.
     /// Suporta 3 biomas brasileiros (Nordeste, Sudeste, Sul), pontes sobre o mar/rios, túneis iluminados, pedágios e postos.
     /// </summary>
+    [DefaultExecutionOrder(-100)]
     public class BR101ChunkStreamer : MonoBehaviour
     {
         public const float ChunkLength = 400f;
@@ -76,8 +77,8 @@ namespace TruckBrasil.Environment
                 FloatingOriginShifter.Instance.OnOriginShifted += HandleOriginShifted;
             }
 
-            // Inicia no KM 0 (Touros/RN) ou no ponto inicial da BR-101
-            TeleportToGameMeters(0.0);
+            // Inicia no KM 0 (Touros/RN) com folga segura dentro do asfalto
+            TeleportToGameMeters(25.0);
         }
 
         private void OnDestroy()
@@ -141,7 +142,7 @@ namespace TruckBrasil.Environment
         public void TeleportToGameMeters(double targetS)
         {
             CacheVehicles();
-            CurrentGameMeters = Math.Max(0.0, Math.Min(BR101Data.TotalGameMeters - 100.0, targetS));
+            CurrentGameMeters = Math.Max(25.0, Math.Min(BR101Data.TotalGameMeters - 100.0, targetS));
             BR101Sample sample = BR101Data.SampleAt(CurrentGameMeters);
 
             // Centraliza Floating Origin exatamente no ponto de teletransporte
@@ -155,14 +156,27 @@ namespace TruckBrasil.Environment
             CurrentChunkIndex = -1;
             UpdateChunksAround(CurrentGameMeters);
 
-            // Posiciona caminhão e carreta na faixa direita da BR-101
-            Vector3 truckPos = ToLocal(sample) + sample.Right * 2.8f + Vector3.up * 0.28f;
-            Quaternion truckRot = Quaternion.LookRotation(sample.Forward, Vector3.up);
+            // Direção horizontal nivelada e altura segura cobrindo cavalo mecânico e carreta
+            Vector3 flatForward = new Vector3(sample.Forward.x, 0f, sample.Forward.z);
+            if (flatForward.sqrMagnitude < 1e-4f) flatForward = Vector3.forward;
+            else flatForward.Normalize();
+            Quaternion truckRot = Quaternion.LookRotation(flatForward, Vector3.up);
+
+            BR101Sample trailerSample = BR101Data.SampleAt(Math.Max(0.0, CurrentGameMeters - 7.25));
+            float safeY = Mathf.Max((float)sample.WorldY, (float)trailerSample.WorldY) + 0.35f;
+
+            Vector3 baseLocal = ToLocal(sample);
+            Vector3 truckPos = new Vector3(baseLocal.x, safeY, baseLocal.z) + sample.Right * 2.8f;
+            Vector3 trailerPos = truckPos - flatForward * 7.25f;
 
             if (m_truckRb != null)
             {
-                m_truckRb.linearVelocity = Vector3.zero;
-                m_truckRb.angularVelocity = Vector3.zero;
+                if (!m_truckRb.isKinematic)
+                {
+                    m_truckRb.linearVelocity = Vector3.zero;
+                    m_truckRb.angularVelocity = Vector3.zero;
+                }
+                m_truckRb.isKinematic = true;
                 m_truckRb.position = truckPos;
                 m_truckRb.rotation = truckRot;
             }
@@ -173,12 +187,30 @@ namespace TruckBrasil.Environment
 
             if (m_trailerRb != null)
             {
-                Vector3 trailerPos = truckPos - sample.Forward * 7.25f;
-                m_trailerRb.linearVelocity = Vector3.zero;
-                m_trailerRb.angularVelocity = Vector3.zero;
+                if (!m_trailerRb.isKinematic)
+                {
+                    m_trailerRb.linearVelocity = Vector3.zero;
+                    m_trailerRb.angularVelocity = Vector3.zero;
+                }
+                m_trailerRb.isKinematic = true;
                 m_trailerRb.position = trailerPos;
                 m_trailerRb.rotation = truckRot;
                 m_trailerRb.transform.SetPositionAndRotation(trailerPos, truckRot);
+            }
+
+            Physics.SyncTransforms();
+
+            if (m_truckRb != null)
+            {
+                m_truckRb.isKinematic = false;
+                m_truckRb.linearVelocity = Vector3.zero;
+                m_truckRb.angularVelocity = Vector3.zero;
+            }
+            if (m_trailerRb != null)
+            {
+                m_trailerRb.isKinematic = false;
+                m_trailerRb.linearVelocity = Vector3.zero;
+                m_trailerRb.angularVelocity = Vector3.zero;
             }
 
             HighwayTrafficManager traffic = FindFirstObjectByType<HighwayTrafficManager>();
@@ -300,6 +332,28 @@ namespace TruckBrasil.Environment
             List<BR101Sample> samples = new List<BR101Sample>();
             List<Vector3> localPositions = new List<Vector3>();
 
+            // Estende 60m de asfalto pavimentado atrás do KM 0 para impedir qualquer queda no vazio ao iniciar ou dar ré
+            if (chunkIndex == 0)
+            {
+                BR101Sample s0 = BR101Data.SampleAt(0.0);
+                Vector3 flatForward0 = new Vector3(s0.Forward.x, 0f, s0.Forward.z);
+                if (flatForward0.sqrMagnitude < 1e-4f) flatForward0 = Vector3.forward;
+                else flatForward0.Normalize();
+
+                for (double backDist = 60.0; backDist >= SampleStep; backDist -= SampleStep)
+                {
+                    BR101Sample extSample = s0;
+                    extSample.GameMeters = -backDist;
+                    extSample.RealKm = 0.0;
+                    extSample.WorldX = s0.WorldX - flatForward0.x * backDist;
+                    extSample.WorldY = s0.WorldY;
+                    extSample.WorldZ = s0.WorldZ - flatForward0.z * backDist;
+                    extSample.Forward = flatForward0;
+                    samples.Add(extSample);
+                    localPositions.Add(ToLocal(extSample));
+                }
+            }
+
             for (double s = startS; s <= endS + 0.1; s += SampleStep)
             {
                 BR101Sample sample = BR101Data.SampleAt(s);
@@ -399,6 +453,7 @@ namespace TruckBrasil.Environment
             mesh.uv = uvs;
             mesh.triangles = tris;
             mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
 
             GameObject obj = new GameObject("Asphalt");
             obj.transform.SetParent(parent, false);

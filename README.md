@@ -1,22 +1,28 @@
 # Truck Brasil
 
-Simulador 3D realista de caminhões nas rodovias brasileiras, desenvolvido em **Unity 6** (`6000.0.41f1`) com otimização para **alta qualidade no Emulador Android** (`minSdk 26`).
+Simulador 3D realista de caminhões nas rodovias brasileiras, desenvolvido em **Unity 6** (`6000.7.1f1`) com otimização para Android (`minSdk 26`).
+
+## Premissas de Realismo (Prioridade Absoluta)
+
+> **Realismo acima de tudo:** qualquer mecânica *arcade*, atalho físico ou representação artificial que fuja da realidade de uma simulação de caminhão pesado **não é aceita** neste projeto. Performance no Android é obtida por otimização técnica (LODs, *chunk streaming*, *GPU instancing*, ASTC), nunca sacrificando a simulação.
+
+Consulte as **10 premissas inegociáveis** e a auditoria técnica do código atual em [docs/REALISM_PREMISES.md](docs/REALISM_PREMISES.md).
 
 ## Stack Tecnológica (Unity 6)
 
 | Camada | Tecnologia | Versão / Descrição |
 | :--- | :--- | :--- |
-| Engine | Unity 6 | `6000.0.41f1` (C# / .NET 9) |
+| Engine | Unity 6 | `6000.7.1f1` |
 | Renderização 3D | Universal Render Pipeline (URP) | PBR, HDR, MSAA 4x, Cascaded Shadows |
-| Física Veicular | Rigidbody / Custom Truck Physics | 6x4 drivetrain, 12 marchas, suspensão |
-| Geração de Rodovia | Unity Splines | Curva determinística BR-116 Serra (`HighwaySpline`) |
+| Física Veicular | Rigidbody / Custom Truck Physics | 6x4 + carreta 3 eixos articulada, 12 marchas, freio a ar |
+| Rodovia Principal | BR-101 Completa (`BR101ChunkStreamer`) | 4.650 km (RN ao RS, 12 estados, *Floating Origin*) |
 | Iluminação / Clima | HDRI Skyboxes & Light Manager | Dia, Tarde (Sunset) e Noite (`TimeOfDayManager`) |
-| UI / HUD | Unity UI / UGUI / TextMeshPro | Telemetria em tempo real e controles táteis |
-| Áudio | Unity AudioSource / DSP | Síntese de motor diesel modulada por RPM |
+| UI / HUD | Unity UI / UGUI | Telemetria em tempo real, minimapa GPS e Release Notes |
+| Áudio | Unity AudioSource / DSP | Síntese de motor diesel (em migração para camadas reais) |
 
 ## Requisitos de Desenvolvimento
 
-- **Unity 6 (v6000.0.41f1)** instalado via Unity Hub.
+- **Unity 6 (v6000.7.1f1)** instalado via Unity Hub.
 - **Android Build Support** (SDK, NDK e OpenJDK inclusos via Unity Editor).
 - Suporte a arquiteturas **ARM64** e **x86_64** (para emuladores Android de alta performance).
 
@@ -30,11 +36,12 @@ Simulador 3D realista de caminhões nas rodovias brasileiras, desenvolvido em **
    - Selecione arquitetura `ARM64` ou `x86_64`
    - Clique em **Build & Run**.
 
-## Roadmap
+## Roadmap (Foco Atual: BR-101 + Realismo Estrito)
 
-1. **Fase 1 (Atual) — Fundação Unity 6:** URP PBR + Física de Caminhão 6x4 + Splines BR-116 + Sistema de Clima e HUD.
-2. **Fase 2 — Física Avançada:** Quinta-roda articulada, carretas (bitrem/rodotrem), curva real de torque diesel e eixo erguível.
-3. **Fase 3 — Imersão de Cabine:** Modelos `.glb` detalhados, volante 900°, retrovisores render-to-texture e áudio avançado.
-4. **Fase 4 — Rodovia Brasileira:** Streaming por *chunks*, sinalização DNIT/Mercosul, pedágios, postos e tráfego IA.
+1. **Fase R1 — Física Veicular Real:** `WheelCollider` em todos os eixos (6x4 + 3 eixos), curva real de torque diesel, ré explícita, freio pneumático (`8–10 bar`), maneco, freio motor e zero paredes invisíveis.
+2. **Fase R2 — Operação Real & Áudio:** abastecimento com parada + maneco + motor desligado, cancelas físicas de pedágio, fadiga (Lei 13.103/2015) e áudio diesel multicamadas.
+3. **Fase R3 — Tráfego Real & CTB:** veículos IA com colisores físicos, setas de ultrapassagem, radares e multas reais do CTB.
+4. **Fase R4 — Cabine & Modelos 3D PBR:** modelos `.glb`/`.fbx` (LOD0–LOD2), volante `900°`, retrovisores `RenderTexture`, faróis completos e clima físico.
+5. **Fase R5 — BR-101 Real (OSM + DEM + DNIT):** traçado/altimetria reais de Touros/RN a São José do Norte/RS, superelevação e sinalização DNIT legível.
 
-Mais detalhes técnicos em [docs/UNITY_EMULATOR_GUIDE.md](docs/UNITY_EMULATOR_GUIDE.md).
+Veja o detalhamento completo em [docs/REALISM_PREMISES.md](docs/REALISM_PREMISES.md), futuras rodovias em [docs/BACKLOG.md](docs/BACKLOG.md) e detalhes técnicos de emulador em [docs/UNITY_EMULATOR_GUIDE.md](docs/UNITY_EMULATOR_GUIDE.md).

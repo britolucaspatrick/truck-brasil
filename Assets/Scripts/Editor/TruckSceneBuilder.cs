@@ -130,7 +130,7 @@ namespace TruckBrasil.Editor
 
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck
             GameObject truckObj = new GameObject("Truck_Cabover_6x4");
-            truckObj.transform.position = new Vector3(2.8f, 0.12f, 0f); // Right lane of BR-116
+            truckObj.transform.position = new Vector3(2.8f, 4.55f, 25f); // Right lane at BR-101 KM 0 starting elevation
             Rigidbody rb = truckObj.AddComponent<Rigidbody>();
             rb.mass = 14500f;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -216,7 +216,7 @@ namespace TruckBrasil.Editor
             CreateVisualPart(visualRoot, "AirHorn_R", PrimitiveType.Cylinder, new Vector3(0.10f, 0.35f, 0.10f), new Vector3(0.72f, 3.64f, 3.35f), matChrome, Quaternion.Euler(90f, 0f, 0f));
             CreateVisualPart(visualRoot, "SunVisor", PrimitiveType.Cube, new Vector3(2.38f, 0.22f, 0.32f), new Vector3(0f, 3.44f, 3.92f), matGrillDark, Quaternion.Euler(14f, 0f, 0f));
 
-            // Multi-slat dark chrome Scania/Volvo-style front grille
+            // Multi-slat dark chrome heavy cabover front grille
             CreateVisualPart(visualRoot, "Grill_Back", PrimitiveType.Cube, new Vector3(1.88f, 1.12f, 0.10f), new Vector3(0f, 1.68f, 3.92f), matGrillDark);
             for (int slat = 0; slat < 4; slat++)
             {

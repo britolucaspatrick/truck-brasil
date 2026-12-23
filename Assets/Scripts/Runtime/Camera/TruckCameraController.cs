@@ -4,6 +4,7 @@ using TruckBrasil.Vehicle;
 
 namespace TruckBrasil.Camera
 {
+    [DefaultExecutionOrder(50)]
     public class TruckCameraController : MonoBehaviour
     {
         [SerializeField] private Transform m_target;

@@ -8,6 +8,7 @@ namespace TruckBrasil.Core
     /// Mantém precisão de ponto flutuante (zero tremor) ao longo de todos os 232,5 km jogáveis (4.650 km reais) da BR-101.
     /// Sempre que o caminhão se afasta mais de 750m da origem Unity, desloca o mundo inteiro de volta para (0, y, 0).
     /// </summary>
+    [DefaultExecutionOrder(-150)]
     public class FloatingOriginShifter : MonoBehaviour
     {
         public static FloatingOriginShifter Instance { get; private set; }
