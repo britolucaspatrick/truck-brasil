@@ -14,7 +14,7 @@ namespace TruckBrasil.UI
         [SerializeField] private TruckVehicleController m_truckController;
         [SerializeField] private TruckCameraController m_cameraController;
         [SerializeField] private TimeOfDayManager m_timeOfDayManager;
-        [SerializeField] private BrazilCesiumMapManager m_cesiumMapManager;
+        [SerializeField] private BrazilRouteManager m_routeManager;
 
         [Header("Telemetry UI")]
         [SerializeField] private Text m_speedText;
@@ -48,19 +48,12 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_shiftUpButton;
         [SerializeField] private Button m_shiftDownButton;
 
-        [Header("Full-Screen Map Loading Overlay")]
-        [SerializeField] private GameObject m_loadingOverlay;
-        [SerializeField] private Text m_loadingRouteTitle;
-        [SerializeField] private Text m_loadingStatusText;
-        [SerializeField] private RectTransform m_loadingBarFill;
-        [SerializeField] private Button m_loadingOfflineButton;
-
         private void Start()
         {
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
             if (m_cameraController == null) m_cameraController = FindFirstObjectByType<TruckCameraController>();
             if (m_timeOfDayManager == null) m_timeOfDayManager = FindFirstObjectByType<TimeOfDayManager>();
-            if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
+            if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
 
             if (m_cameraButton != null)
             {
@@ -108,10 +101,10 @@ namespace TruckBrasil.UI
             {
                 m_routeButton.onClick.AddListener(() =>
                 {
-                    if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
-                    if (m_cesiumMapManager != null)
+                    if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
+                    if (m_routeManager != null)
                     {
-                        m_cesiumMapManager.NextPreset();
+                        m_routeManager.NextRoute();
                         RefreshButtonLabels();
                     }
                 });
@@ -130,18 +123,6 @@ namespace TruckBrasil.UI
                 m_shiftDownButton.onClick.AddListener(() =>
                 {
                     if (TruckInput.Instance != null) TruckInput.Instance.TriggerShiftDown();
-                });
-            }
-
-            if (m_loadingOfflineButton != null)
-            {
-                m_loadingOfflineButton.onClick.AddListener(() =>
-                {
-                    if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
-                    if (m_cesiumMapManager != null)
-                    {
-                        m_cesiumMapManager.SwitchToOfflineMode();
-                    }
                 });
             }
 
@@ -174,39 +155,12 @@ namespace TruckBrasil.UI
 
             if (m_routeButtonLabel != null)
             {
-                m_routeButtonLabel.text = "ROTA 3D";
+                m_routeButtonLabel.text = "ROTA";
             }
         }
 
         private void Update()
         {
-            // Atualiza tela inteira de loading enquanto o mapa 3D do Cesium carrega
-            if (m_loadingOverlay != null)
-            {
-                bool showLoading = m_cesiumMapManager != null && m_cesiumMapManager.IsLoadingTiles;
-                if (m_loadingOverlay.activeSelf != showLoading)
-                {
-                    m_loadingOverlay.SetActive(showLoading);
-                }
-
-                if (showLoading)
-                {
-                    if (m_loadingRouteTitle != null)
-                    {
-                        m_loadingRouteTitle.text = m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant();
-                    }
-                    if (m_loadingStatusText != null)
-                    {
-                        m_loadingStatusText.text = m_cesiumMapManager.LoadingStatus;
-                    }
-                    if (m_loadingBarFill != null)
-                    {
-                        m_loadingBarFill.anchorMax = new Vector2(Mathf.Clamp01(m_cesiumMapManager.LoadingProgress), 1f);
-                    }
-                }
-            }
-
-            // Push mobile touch pedal & steering state to TruckInput
             if (TruckInput.Instance != null)
             {
                 float steer = 0f;
@@ -241,17 +195,10 @@ namespace TruckBrasil.UI
 
             if (m_distanceText != null)
             {
-                if (m_cesiumMapManager != null && m_cesiumMapManager.IsLoadingTiles)
-                {
-                    m_distanceText.text = m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant();
-                }
-                else
-                {
-                    string routeName = m_cesiumMapManager != null
-                        ? m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant()
-                        : "BR-116 SERRA DO MAR";
-                    m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
-                }
+                string routeName = m_routeManager != null
+                    ? m_routeManager.ActiveDisplayName
+                    : HighwaySpline.ActiveRoute.GetDisplayName();
+                m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
             }
 
             if (m_rpmBarFill != null)

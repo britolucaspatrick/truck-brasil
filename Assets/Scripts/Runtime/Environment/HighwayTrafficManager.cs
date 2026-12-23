@@ -39,6 +39,18 @@ namespace TruckBrasil.Environment
             SpawnTraffic();
         }
 
+        public void RespawnTraffic()
+        {
+            for (int i = m_agents.Count - 1; i >= 0; i--)
+            {
+                if (m_agents[i].Root != null) Destroy(m_agents[i].Root.gameObject);
+            }
+            m_agents.Clear();
+            if (m_boxMesh == null) m_boxMesh = CreateBoxMesh();
+            EnsureMaterials();
+            SpawnTraffic();
+        }
+
         private void EnsureMaterials()
         {
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");

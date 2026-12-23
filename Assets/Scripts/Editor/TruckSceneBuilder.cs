@@ -13,7 +13,6 @@ using TruckBrasil.Environment;
 using TruckBrasil.UI;
 using TruckBrasil.Input;
 using TruckBrasil.Audio;
-using CesiumForUnity;
 
 namespace TruckBrasil.Editor
 {
@@ -122,20 +121,9 @@ namespace TruckBrasil.Editor
             trSo.FindProperty("m_taillightMaterial").objectReferenceValue = matBrakeLight;
             trSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // 2c. CesiumGeoreference Brasil + Google Photorealistic 3D Tiles (todos os 8 mapas reais inclusos na cena e no APK)
-            GameObject cesiumGeoObj = new GameObject("CesiumGeoreference_Brasil");
-            CesiumGeoreference cesiumGeoref = cesiumGeoObj.AddComponent<CesiumGeoreference>();
-            BrazilCesiumMapManager cesiumMapManager = cesiumGeoObj.AddComponent<BrazilCesiumMapManager>();
-
-            GameObject tilesetObj = new GameObject("Google_Photorealistic_3D_Tiles_Brasil");
-            tilesetObj.transform.SetParent(cesiumGeoObj.transform, false);
-            Cesium3DTileset tileset = tilesetObj.AddComponent<Cesium3DTileset>();
-            tileset.ionAssetID = 2275207; // Google Photorealistic 3D Tiles
-            tileset.createPhysicsMeshes = true;
-            tileset.maximumScreenSpaceError = 12.0f;
-
-            BrazilMapLocation initialLoc = BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR101_PonteRioNiteroi);
-            cesiumGeoref.SetOriginLongitudeLatitudeHeight(initialLoc.Longitude, initialLoc.Latitude, initialLoc.HeightMeters);
+            // 2c. Offline 60 FPS Brazilian Route Manager (BR-116 Serra das Araras, Ponte Rio-Niterói, Imigrantes)
+            GameObject routeMgrObj = new GameObject("BrazilRouteManager");
+            BrazilRouteManager routeManager = routeMgrObj.AddComponent<BrazilRouteManager>();
 
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck
             GameObject truckObj = new GameObject("Truck_Cabover_6x4");
@@ -392,13 +380,13 @@ namespace TruckBrasil.Editor
             minimapCamObj.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
             // 5. Modern Dark-Glass Mobile Automotive HUD Canvas + Minimap
-            BuildModernHud(truckController, camController, timeManager, cesiumMapManager, minimapCam);
+            BuildModernHud(truckController, camController, timeManager, routeManager, minimapCam);
 
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainScene.unity");
             Debug.Log("[TruckBrasil] Realistic MainScene rebuilt with detailed 6x4 truck, PBR BR-116 Serra highway, HDRI skyboxes, and modern mobile HUD!");
         }
 
-        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilCesiumMapManager cesiumMgr, UnityEngine.Camera minimapCam)
+        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilRouteManager routeMgr, UnityEngine.Camera minimapCam)
         {
             GameObject canvasObj = new GameObject("TruckDashboard_Canvas");
             Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -431,8 +419,8 @@ namespace TruckBrasil.Editor
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-493f, -24f), new Vector2(210f, 58f), out Text steerLbl);
             Button audioBtn = CreatePillButton(canvasObj.transform, "AudioButton", "SOM: ON", glassPill,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-718f, -24f), new Vector2(150f, 58f), out Text audioLbl);
-            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "ROTA 3D", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-883f, -24f), new Vector2(150f, 58f), out Text routeLbl);
+            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "ROTA", glassPill,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-883f, -24f), new Vector2(135f, 58f), out Text routeLbl);
 
             // --- BOTTOM-CENTER DIGITAL INSTRUMENT CLUSTER ---
             GameObject cluster = CreatePanel(canvasObj.transform, "InstrumentCluster", glassDark,
@@ -551,7 +539,7 @@ namespace TruckBrasil.Editor
             Text expandedTitleText = CreateUiText(expTopBar.transform, "ExpandedTitle", "MAPA DETALHADO  |  PONTE RIO-NITEROI BR-101 (RJ)", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-430f, 0f));
 
-            Button expNextRouteBtn = CreatePillButton(expTopBar.transform, "ExpandedNextRouteBtn", "TROCAR ROTA 3D", new Color(0.12f, 0.34f, 0.56f, 0.96f),
+            Button expNextRouteBtn = CreatePillButton(expTopBar.transform, "ExpandedNextRouteBtn", "TROCAR ROTA", new Color(0.12f, 0.34f, 0.56f, 0.96f),
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-176f, 0f), new Vector2(220f, 54f), out _);
             Button closeExpandedBtn = CreatePillButton(expTopBar.transform, "CloseExpandedMapBtn", "FECHAR (X)", new Color(0.62f, 0.14f, 0.16f, 0.96f),
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(146f, 54f), out _);
@@ -577,7 +565,7 @@ namespace TruckBrasil.Editor
             mmSo.FindProperty("m_minimapCamera").objectReferenceValue = minimapCam;
             mmSo.FindProperty("m_truckTarget").objectReferenceValue = truck.transform;
             mmSo.FindProperty("m_truckController").objectReferenceValue = truck;
-            mmSo.FindProperty("m_cesiumMapManager").objectReferenceValue = cesiumMgr;
+            mmSo.FindProperty("m_routeManager").objectReferenceValue = routeMgr;
             mmSo.FindProperty("m_minimapRawImage").objectReferenceValue = minimapRawImg;
             mmSo.FindProperty("m_minimapExpandButton").objectReferenceValue = minimapBtn;
             mmSo.FindProperty("m_minimapPlayerArrow").objectReferenceValue = minimapArrowRt;
@@ -594,36 +582,12 @@ namespace TruckBrasil.Editor
             mmSo.FindProperty("m_expandedNextRouteButton").objectReferenceValue = expNextRouteBtn;
             mmSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // --- FULL-SCREEN MAP LOADING OVERLAY (renders on top of everything while Cesium 3D loads) ---
-            GameObject loadingOverlay = CreatePanel(canvasObj.transform, "MapLoadingOverlay", new Color(0.03f, 0.05f, 0.09f, 0.96f),
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            GameObject loadingCard = CreatePanel(loadingOverlay.transform, "LoadingCard", new Color(0.07f, 0.10f, 0.16f, 0.98f),
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 320f));
-            CreateAccentBar(loadingCard.transform, accentCyan, true);
-
-            CreateUiText(loadingCard.transform, "LoadingHeader", "TRUCK BRASIL  |  CARREGANDO MAPA 3D REAL", 22, FontStyle.Bold, accentCyan, TextAnchor.MiddleCenter,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -66f), new Vector2(-24f, -20f));
-            Text loadingRouteTitle = CreateUiText(loadingCard.transform, "LoadingRouteTitle", "PONTE RIO-NITEROI BR-101 (RJ)", 32, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.5f), new Vector2(1f, 0.8f), new Vector2(24f, 0f), new Vector2(-24f, 0f));
-
-            GameObject loadingTrack = CreatePanel(loadingCard.transform, "LoadingBarTrack", new Color(0.14f, 0.19f, 0.28f, 1f),
-                new Vector2(0.08f, 0.36f), new Vector2(0.92f, 0.46f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            RectTransform loadingBarFill = CreatePanel(loadingTrack.transform, "LoadingBarFill", accentAmber,
-                new Vector2(0f, 0f), new Vector2(0.15f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero).GetComponent<RectTransform>();
-
-            Text loadingStatusText = CreateUiText(loadingCard.transform, "LoadingStatusText", "Baixando relevo e asfalto 3D real...", 20, FontStyle.Normal, new Color(0.80f, 0.88f, 0.96f), TextAnchor.MiddleCenter,
-                new Vector2(0f, 0.20f), new Vector2(1f, 0.34f), new Vector2(24f, 0f), new Vector2(-24f, 0f));
-
-            Button loadingOfflineBtn = CreatePillButton(loadingCard.transform, "LoadingOfflineBtn", "USAR MODO OFFLINE", new Color(0.18f, 0.24f, 0.34f, 0.95f),
-                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(280f, 48f), out _);
-            loadingOverlay.SetActive(false);
-
             // Wire every reference in TruckHudController
             SerializedObject hudSo = new SerializedObject(hud);
             hudSo.FindProperty("m_truckController").objectReferenceValue = truck;
             hudSo.FindProperty("m_cameraController").objectReferenceValue = camCtrl;
             hudSo.FindProperty("m_timeOfDayManager").objectReferenceValue = todMgr;
-            hudSo.FindProperty("m_cesiumMapManager").objectReferenceValue = cesiumMgr;
+            hudSo.FindProperty("m_routeManager").objectReferenceValue = routeMgr;
             hudSo.FindProperty("m_speedText").objectReferenceValue = speedText;
             hudSo.FindProperty("m_rpmText").objectReferenceValue = rpmText;
             hudSo.FindProperty("m_gearText").objectReferenceValue = gearText;
@@ -650,11 +614,6 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_brakePedalButton").objectReferenceValue = brakePedal;
             hudSo.FindProperty("m_shiftUpButton").objectReferenceValue = shiftUpBtn;
             hudSo.FindProperty("m_shiftDownButton").objectReferenceValue = shiftDownBtn;
-            hudSo.FindProperty("m_loadingOverlay").objectReferenceValue = loadingOverlay;
-            hudSo.FindProperty("m_loadingRouteTitle").objectReferenceValue = loadingRouteTitle;
-            hudSo.FindProperty("m_loadingStatusText").objectReferenceValue = loadingStatusText;
-            hudSo.FindProperty("m_loadingBarFill").objectReferenceValue = loadingBarFill;
-            hudSo.FindProperty("m_loadingOfflineButton").objectReferenceValue = loadingOfflineBtn;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
         }
 

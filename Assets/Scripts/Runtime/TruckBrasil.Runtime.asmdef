@@ -3,8 +3,7 @@
   "rootNamespace": "TruckBrasil",
   "references": [
     "Unity.RenderPipelines.Universal.Runtime",
-    "Unity.RenderPipelines.Core.Runtime",
-    "CesiumForUnity"
+    "Unity.RenderPipelines.Core.Runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
@@ -13,12 +12,6 @@
   "precompiledReferences": [],
   "autoReferenced": true,
   "defineConstraints": [],
-  "versionDefines": [
-    {
-      "name": "com.cesium.unity",
-      "expression": "1.0.0",
-      "define": "HAS_CESIUM_UNITY"
-    }
-  ],
+  "versionDefines": [],
   "noEngineReferences": false
 }

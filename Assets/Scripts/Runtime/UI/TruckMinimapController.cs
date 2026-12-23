@@ -1,13 +1,14 @@
 using UnityEngine;
 using UnityEngine.UI;
+using TruckBrasil.Core;
 using TruckBrasil.Vehicle;
 using TruckBrasil.Environment;
 
 namespace TruckBrasil.UI
 {
     /// <summary>
-    /// Controla o Minimapa GPS em tempo real (visão aérea ortográfica do mapa 3D/Cesium)
-    /// e o Mapa Expandido em tela cheia com zoom (+/-), bússola, coordenadas e troca de rota.
+    /// Controla o Minimapa GPS em tempo real (visão aérea ortográfica da rodovia brasileira)
+    /// e o Mapa Expandido em tela cheia com zoom (+/-), bússola, telemetria e troca instantânea de rota.
     /// </summary>
     public class TruckMinimapController : MonoBehaviour
     {
@@ -15,7 +16,7 @@ namespace TruckBrasil.UI
         [SerializeField] private UnityEngine.Camera m_minimapCamera;
         [SerializeField] private Transform m_truckTarget;
         [SerializeField] private TruckVehicleController m_truckController;
-        [SerializeField] private BrazilCesiumMapManager m_cesiumMapManager;
+        [SerializeField] private BrazilRouteManager m_routeManager;
 
         [Header("Minimap Widget UI")]
         [SerializeField] private RawImage m_minimapRawImage;
@@ -36,10 +37,10 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_expandedNextRouteButton;
 
         [Header("Camera Zoom Settings")]
-        [SerializeField] private float m_minimapOrthoSize = 115f;
-        [SerializeField] private float m_expandedOrthoSize = 360f;
-        [SerializeField] private float m_minZoomSize = 75f;
-        [SerializeField] private float m_maxZoomSize = 950f;
+        [SerializeField] private float m_minimapOrthoSize = 95f;
+        [SerializeField] private float m_expandedOrthoSize = 320f;
+        [SerializeField] private float m_minZoomSize = 60f;
+        [SerializeField] private float m_maxZoomSize = 850f;
 
         private RenderTexture m_renderTexture;
         private bool m_isExpanded;
@@ -68,7 +69,7 @@ namespace TruckBrasil.UI
         {
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
             if (m_truckTarget == null && m_truckController != null) m_truckTarget = m_truckController.transform;
-            if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
+            if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
 
             if (m_minimapExpandButton != null)
             {
@@ -90,11 +91,11 @@ namespace TruckBrasil.UI
             {
                 m_expandedNextRouteButton.onClick.AddListener(() =>
                 {
-                    if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
-                    if (m_cesiumMapManager != null)
+                    if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
+                    if (m_routeManager != null)
                     {
+                        m_routeManager.NextRoute();
                         CloseExpandedMap();
-                        m_cesiumMapManager.NextPreset();
                     }
                 });
             }
@@ -147,8 +148,7 @@ namespace TruckBrasil.UI
 
             if (m_isExpanded)
             {
-                // Mapa expandido orientado ao Norte (Norte para cima, estilo Google Maps / GPS rodoviário)
-                m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 420f, truckPos.z);
+                m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 320f, truckPos.z);
                 m_minimapCamera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
                 if (m_expandedPlayerArrow != null)
                 {
@@ -158,8 +158,7 @@ namespace TruckBrasil.UI
             }
             else
             {
-                // Minimapa acompanha a direção do caminhão (frente sempre para cima!)
-                m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 260f, truckPos.z);
+                m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 220f, truckPos.z);
                 m_minimapCamera.transform.rotation = Quaternion.Euler(90f, yaw, 0f);
                 if (m_minimapPlayerArrow != null)
                 {
@@ -175,19 +174,16 @@ namespace TruckBrasil.UI
 
         private void UpdateExpandedTelemetry(float yaw, float unityY)
         {
-            BrazilMapLocation loc = m_cesiumMapManager != null
-                ? BrazilCesiumMapManager.GetLocation(m_cesiumMapManager.ActivePreset)
-                : BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR101_PonteRioNiteroi);
+            BrazilRouteId route = m_routeManager != null ? m_routeManager.ActiveRoute : HighwaySpline.ActiveRoute;
 
             if (m_expandedTitleText != null)
             {
-                m_expandedTitleText.text = $"MAPA DETALHADO  |  {loc.DisplayName.ToUpperInvariant()}";
+                m_expandedTitleText.text = $"MAPA DETALHADO  |  {route.GetDisplayName()}";
             }
 
             if (m_expandedCoordsText != null)
             {
-                double alt = loc.HeightMeters + unityY;
-                m_expandedCoordsText.text = $"GPS: {loc.Latitude:F4}, {loc.Longitude:F4}   |   ALT: {alt:F0}m   |   RUMO: {GetCardinalDirection(yaw)} ({Mathf.RoundToInt(yaw)}°)   |   ZOOM: {Mathf.RoundToInt(m_expandedOrthoSize * 2f)}m";
+                m_expandedCoordsText.text = $"GPS: {route.GetShortCoords()}   |   ALT: {Mathf.Max(0f, unityY):F0}m   |   RUMO: {GetCardinalDirection(yaw)} ({Mathf.RoundToInt(yaw)}°)   |   ZOOM: {Mathf.RoundToInt(m_expandedOrthoSize * 2f)}m";
             }
 
             if (m_expandedStatsText != null && m_truckController != null)
