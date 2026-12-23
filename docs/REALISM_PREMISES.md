@@ -25,7 +25,7 @@
 - Dimensões oficiais de rodovia federal: faixas com **`3,60 m`**, acostamento pavimentado com **`2,50 m`**, gabarito vertical livre **`≥ 5,50 m`** em túneis/viadutos e **superelevação** real em curvas.
 - Sinalização vertical e horizontal legível conforme normas DNIT/CONTRAN: placas de quilometragem, velocidade máxima para veículos leves e pesados, curvas acentuadas, aclives/declives e tachões refletivos.
 - Traçado horizontal e altimetria da **BR-101** extraídos de dados geográficos reais (**OpenStreetMap + SRTM / Copernicus DEM**) — sem curvas senoidais genéricas.
-- **Proibido teletransporte** durante um frete ativo (salto livre de estado permitido apenas no modo exploração/seleção de viagem fora de entrega).
+- **Proibido teletransporte ou salto entre estados/regiões em qualquer modo:** a única forma de chegar a outras regiões e estados da BR-101 é dirigindo pela rodovia.
 
 ### P4 — Fidelidade Visual 3D, Cabine e Materiais PBR
 - **Eliminação total de primitivas geométricas** (cubos, cilindros e cones) no caminhão, carreta, tráfego, vegetação e marcos rodoviários.
@@ -58,7 +58,7 @@
 
 ### P10 — Critério de Aceite de Código e Pull Requests
 Antes de aprovar qualquer PR ou nova funcionalidade, confirme:
-- [ ] Não introduz paredes invisíveis, teleporte em frete, ré automática ao frear ou abastecimento em movimento?
+- [ ] Não introduz paredes invisíveis, teleporte/salto entre regiões, ré automática ao frear ou abastecimento em movimento?
 - [ ] Usa unidades e escalas físicas reais (`m`, `kg`, `Nm`, `bar`, `km/h`, `L`)?
 - [ ] Não substitui física ou colisores reais por atalhos puramente visuais?
 - [ ] Mantém performance estável no Android via otimização técnica (sem sacrificar o realismo)?

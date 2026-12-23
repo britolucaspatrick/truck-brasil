@@ -427,8 +427,6 @@ namespace TruckBrasil.Editor
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-567f, -24f), new Vector2(210f, 58f), out Text steerLbl);
             Button audioBtn = CreatePillButton(canvasObj.transform, "AudioButton", "SOM: ON", glassPill,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-792f, -24f), new Vector2(150f, 58f), out Text audioLbl);
-            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "UF: RN", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-957f, -24f), new Vector2(135f, 58f), out Text routeLbl);
 
             // --- BOTTOM-CENTER DIGITAL INSTRUMENT CLUSTER ---
             GameObject cluster = CreatePanel(canvasObj.transform, "InstrumentCluster", glassDark,
@@ -525,7 +523,7 @@ namespace TruckBrasil.Editor
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
             GameObject expandedMapContainer = CreatePanel(expandedOverlay.transform, "ExpandedMapFrame", new Color(0.06f, 0.10f, 0.15f, 1f),
-                new Vector2(0.03f, 0.21f), new Vector2(0.97f, 0.87f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                new Vector2(0.03f, 0.13f), new Vector2(0.97f, 0.87f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             CreateAccentBar(expandedMapContainer.transform, accentCyan, true);
 
             GameObject expandedRawObj = new GameObject("ExpandedMapRawImage");
@@ -549,30 +547,6 @@ namespace TruckBrasil.Editor
 
             Button closeExpandedBtn = CreatePillButton(expTopBar.transform, "CloseExpandedMapBtn", "FECHAR (X)", new Color(0.62f, 0.14f, 0.16f, 0.96f),
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(146f, 54f), out _);
-
-            // 12-State Direct Teleport Bar along BR-101 (RN -> RS)
-            GameObject statesBar = CreatePanel(expandedOverlay.transform, "StatesJumpBar", glassDark,
-                new Vector2(0.03f, 0.125f), new Vector2(0.97f, 0.195f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-            string[] stateCodes = { "RN", "PB", "PE", "AL", "SE", "BA", "ES", "RJ", "SP", "PR", "SC", "RS" };
-            Object[] stateBtns = new Object[stateCodes.Length];
-            float stepAnchor = 1f / stateCodes.Length;
-            for (int i = 0; i < stateCodes.Length; i++)
-            {
-                GameObject sBtnObj = new GameObject($"Jump_{stateCodes[i]}");
-                sBtnObj.transform.SetParent(statesBar.transform, false);
-                Image sImg = sBtnObj.AddComponent<Image>();
-                sImg.color = (i < 6) ? new Color(0.52f, 0.34f, 0.12f, 0.92f)
-                           : (i < 9) ? new Color(0.10f, 0.36f, 0.56f, 0.92f)
-                                     : new Color(0.10f, 0.42f, 0.24f, 0.92f);
-                Button sBtn = sBtnObj.AddComponent<Button>();
-                RectTransform sRt = sBtnObj.GetComponent<RectTransform>();
-                sRt.anchorMin = new Vector2(i * stepAnchor, 0f);
-                sRt.anchorMax = new Vector2((i + 1) * stepAnchor, 1f);
-                sRt.offsetMin = new Vector2(4f, 6f);
-                sRt.offsetMax = new Vector2(-4f, -6f);
-                CreateUiText(sBtnObj.transform, "Label", stateCodes[i], 20, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                stateBtns[i] = sBtn;
-            }
 
             // Zoom +/- buttons on right side of expanded map
             Button zoomInBtn = CreatePillButton(expandedMapContainer.transform, "MapZoomInBtn", "+", glassDark,
@@ -610,7 +584,6 @@ namespace TruckBrasil.Editor
             mmSo.FindProperty("m_closeExpandedButton").objectReferenceValue = closeExpandedBtn;
             mmSo.FindProperty("m_zoomInButton").objectReferenceValue = zoomInBtn;
             mmSo.FindProperty("m_zoomOutButton").objectReferenceValue = zoomOutBtn;
-            SetObjectArray(mmSo.FindProperty("m_stateJumpButtons"), stateBtns);
             mmSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Wire every reference in TruckHudController
@@ -635,12 +608,10 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_timeButton").objectReferenceValue = timeBtn;
             hudSo.FindProperty("m_steeringModeButton").objectReferenceValue = steerBtn;
             hudSo.FindProperty("m_audioButton").objectReferenceValue = audioBtn;
-            hudSo.FindProperty("m_routeButton").objectReferenceValue = routeBtn;
             hudSo.FindProperty("m_cameraButtonLabel").objectReferenceValue = camLbl;
             hudSo.FindProperty("m_timeButtonLabel").objectReferenceValue = timeLbl;
             hudSo.FindProperty("m_steeringButtonLabel").objectReferenceValue = steerLbl;
             hudSo.FindProperty("m_audioButtonLabel").objectReferenceValue = audioLbl;
-            hudSo.FindProperty("m_routeButtonLabel").objectReferenceValue = routeLbl;
             hudSo.FindProperty("m_steerLeftButton").objectReferenceValue = steerLeft;
             hudSo.FindProperty("m_steerRightButton").objectReferenceValue = steerRight;
             hudSo.FindProperty("m_gasPedalButton").objectReferenceValue = gasPedal;

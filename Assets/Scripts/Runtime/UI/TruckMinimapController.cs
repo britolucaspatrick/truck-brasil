@@ -35,7 +35,6 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_closeExpandedButton;
         [SerializeField] private Button m_zoomInButton;
         [SerializeField] private Button m_zoomOutButton;
-        [SerializeField] private Button[] m_stateJumpButtons;
 
         [Header("Camera Zoom Settings")]
         [SerializeField] private float m_minimapOrthoSize = 95f;
@@ -77,27 +76,6 @@ namespace TruckBrasil.UI
             if (m_closeExpandedButton != null) m_closeExpandedButton.onClick.AddListener(CloseExpandedMap);
             if (m_zoomInButton != null) m_zoomInButton.onClick.AddListener(() => AdjustExpandedZoom(0.72f));
             if (m_zoomOutButton != null) m_zoomOutButton.onClick.AddListener(() => AdjustExpandedZoom(1.38f));
-
-            if (m_stateJumpButtons != null)
-            {
-                for (int i = 0; i < m_stateJumpButtons.Length; i++)
-                {
-                    int stateIdx = i;
-                    if (m_stateJumpButtons[i] != null)
-                    {
-                        m_stateJumpButtons[i].onClick.AddListener(() =>
-                        {
-                            if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
-                            if (m_chunkStreamer != null)
-                            {
-                                m_chunkStreamer.TeleportToStateIndex(stateIdx);
-                                if (m_freightManager != null) m_freightManager.AssignNextContract();
-                            }
-                            CloseExpandedMap();
-                        });
-                    }
-                }
-            }
 
             if (m_expandedMapOverlay != null) m_expandedMapOverlay.SetActive(false);
         }

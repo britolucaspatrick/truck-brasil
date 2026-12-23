@@ -78,7 +78,7 @@ namespace TruckBrasil.Environment
             }
 
             // Inicia no KM 0 (Touros/RN) com folga segura dentro do asfalto
-            TeleportToGameMeters(25.0);
+            SpawnAtGameMeters(25.0);
         }
 
         private void OnDestroy()
@@ -118,28 +118,7 @@ namespace TruckBrasil.Environment
             }
         }
 
-        public void TeleportToStateIndex(int stateIndex)
-        {
-            if (!BR101Data.IsLoaded || BR101Data.Dataset.states == null) return;
-            int idx = Mathf.Clamp(stateIndex, 0, BR101Data.Dataset.states.Length - 1);
-            TeleportToGameMeters(BR101Data.Dataset.states[idx].gameMeters);
-        }
-
-        public void NextState()
-        {
-            if (!BR101Data.IsLoaded || BR101Data.Dataset.states == null) return;
-            var states = BR101Data.Dataset.states;
-            double km = CurrentRealKm;
-            int curIdx = 0;
-            for (int i = 0; i < states.Length; i++)
-            {
-                if (km >= states[i].realKm - 1f) curIdx = i;
-            }
-            int nextIdx = (curIdx + 1) % states.Length;
-            TeleportToStateIndex(nextIdx);
-        }
-
-        public void TeleportToGameMeters(double targetS)
+        private void SpawnAtGameMeters(double targetS)
         {
             CacheVehicles();
             CurrentGameMeters = Math.Max(25.0, Math.Min(BR101Data.TotalGameMeters - 100.0, targetS));

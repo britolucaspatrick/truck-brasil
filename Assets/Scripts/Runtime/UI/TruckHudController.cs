@@ -35,12 +35,10 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_timeButton;
         [SerializeField] private Button m_steeringModeButton;
         [SerializeField] private Button m_audioButton;
-        [SerializeField] private Button m_routeButton;
         [SerializeField] private Text m_cameraButtonLabel;
         [SerializeField] private Text m_timeButtonLabel;
         [SerializeField] private Text m_steeringButtonLabel;
         [SerializeField] private Text m_audioButtonLabel;
-        [SerializeField] private Text m_routeButtonLabel;
 
         [Header("Touch Controls")]
         [SerializeField] private TouchHoldButton m_steerLeftButton;
@@ -100,20 +98,6 @@ namespace TruckBrasil.UI
                 });
             }
 
-            if (m_routeButton != null)
-            {
-                m_routeButton.onClick.AddListener(() =>
-                {
-                    if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
-                    if (m_chunkStreamer != null)
-                    {
-                        m_chunkStreamer.NextState();
-                        if (m_freightManager != null) m_freightManager.AssignNextContract();
-                        RefreshButtonLabels();
-                    }
-                });
-            }
-
             if (m_shiftUpButton != null)
             {
                 m_shiftUpButton.onClick.AddListener(() =>
@@ -156,19 +140,6 @@ namespace TruckBrasil.UI
             {
                 m_audioButtonLabel.text = GamePreferences.AudioEnabled ? "SOM: ON" : "SOM: OFF";
             }
-
-            if (m_routeButtonLabel != null)
-            {
-                if (m_chunkStreamer != null)
-                {
-                    var st = BR101Data.GetStateAtKm(m_chunkStreamer.CurrentRealKm);
-                    m_routeButtonLabel.text = $"UF: {st.state}";
-                }
-                else
-                {
-                    m_routeButtonLabel.text = "UF: RN";
-                }
-            }
         }
 
         private void Update()
@@ -199,12 +170,6 @@ namespace TruckBrasil.UI
                 double km = m_chunkStreamer.CurrentRealKm;
                 var city = BR101Data.GetNearestCity(km);
                 m_distanceText.text = $"BR-101 KM {km:0}  |  {city.state} - {city.name.ToUpperInvariant()}";
-
-                if (m_routeButtonLabel != null)
-                {
-                    var st = BR101Data.GetStateAtKm(km);
-                    m_routeButtonLabel.text = $"UF: {st.state}";
-                }
             }
 
             if (m_freightText != null && m_freightManager != null)
