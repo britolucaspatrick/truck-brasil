@@ -13,6 +13,7 @@ using TruckBrasil.Environment;
 using TruckBrasil.UI;
 using TruckBrasil.Input;
 using TruckBrasil.Audio;
+using CesiumForUnity;
 
 namespace TruckBrasil.Editor
 {
@@ -120,6 +121,21 @@ namespace TruckBrasil.Editor
             trSo.FindProperty("m_headlightMaterial").objectReferenceValue = matHeadlight;
             trSo.FindProperty("m_taillightMaterial").objectReferenceValue = matBrakeLight;
             trSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // 2c. CesiumGeoreference Brasil + Google Photorealistic 3D Tiles (todos os 8 mapas reais inclusos na cena e no APK)
+            GameObject cesiumGeoObj = new GameObject("CesiumGeoreference_Brasil");
+            CesiumGeoreference cesiumGeoref = cesiumGeoObj.AddComponent<CesiumGeoreference>();
+            BrazilCesiumMapManager cesiumMapManager = cesiumGeoObj.AddComponent<BrazilCesiumMapManager>();
+
+            GameObject tilesetObj = new GameObject("Google_Photorealistic_3D_Tiles_Brasil");
+            tilesetObj.transform.SetParent(cesiumGeoObj.transform, false);
+            Cesium3DTileset tileset = tilesetObj.AddComponent<Cesium3DTileset>();
+            tileset.ionAssetID = 2275207; // Google Photorealistic 3D Tiles
+            tileset.createPhysicsMeshes = true;
+            tileset.maximumScreenSpaceError = 16.0f;
+
+            BrazilMapLocation initialLoc = BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR116_SerraDasAraras);
+            cesiumGeoref.SetOriginLongitudeLatitudeHeight(initialLoc.Longitude, initialLoc.Latitude, initialLoc.HeightMeters);
 
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck
             GameObject truckObj = new GameObject("Truck_Cabover_6x4");
@@ -352,8 +368,9 @@ namespace TruckBrasil.Editor
             cam.clearFlags = UnityEngine.CameraClearFlags.Skybox;
             cam.fieldOfView = 62f;
             cam.nearClipPlane = 0.25f;
-            cam.farClipPlane = 650f;
+            cam.farClipPlane = 1200f;
             camObj.AddComponent<UniversalAdditionalCameraData>();
+            camObj.AddComponent<CesiumOriginShift>();
             camObj.AddComponent<AudioListener>();
             TruckCameraController camController = camObj.AddComponent<TruckCameraController>();
 
@@ -362,13 +379,13 @@ namespace TruckBrasil.Editor
             camSo.ApplyModifiedPropertiesWithoutUndo();
 
             // 5. Modern Dark-Glass Mobile Automotive HUD Canvas
-            BuildModernHud(truckController, camController, timeManager);
+            BuildModernHud(truckController, camController, timeManager, cesiumMapManager);
 
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainScene.unity");
             Debug.Log("[TruckBrasil] Realistic MainScene rebuilt with detailed 6x4 truck, PBR BR-116 Serra highway, HDRI skyboxes, and modern mobile HUD!");
         }
 
-        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr)
+        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilCesiumMapManager cesiumMgr)
         {
             GameObject canvasObj = new GameObject("TruckDashboard_Canvas");
             Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -476,6 +493,7 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_truckController").objectReferenceValue = truck;
             hudSo.FindProperty("m_cameraController").objectReferenceValue = camCtrl;
             hudSo.FindProperty("m_timeOfDayManager").objectReferenceValue = todMgr;
+            hudSo.FindProperty("m_cesiumMapManager").objectReferenceValue = cesiumMgr;
             hudSo.FindProperty("m_speedText").objectReferenceValue = speedText;
             hudSo.FindProperty("m_rpmText").objectReferenceValue = rpmText;
             hudSo.FindProperty("m_gearText").objectReferenceValue = gearText;

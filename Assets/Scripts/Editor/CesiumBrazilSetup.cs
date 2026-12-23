@@ -72,6 +72,15 @@ namespace TruckBrasil.Editor
         [MenuItem("Truck Brasil/Mapas Reais (Cesium)/Ir para BR-040 Serra de Petropolis (RJ-MG)")]
         public static void GoToPetropolis() => MoveToPreset(BrazilHighwayPreset.BR040_SerraDePetropolis);
 
+        [MenuItem("Truck Brasil/Mapas Reais (Cesium)/Ir para BR-116 Serra do Cafezal - Regis (SP-PR)")]
+        public static void GoToRegis() => MoveToPreset(BrazilHighwayPreset.BR116_RegisBittencourt);
+
+        [MenuItem("Truck Brasil/Mapas Reais (Cesium)/Ir para BR-381 Fernao Dias - Mantiqueira (SP-MG)")]
+        public static void GoToFernaoDias() => MoveToPreset(BrazilHighwayPreset.BR381_FernaoDias);
+
+        [MenuItem("Truck Brasil/Mapas Reais (Cesium)/Ir para BR-101 Morro dos Cavalos (SC)")]
+        public static void GoToMorroDosCavalos() => MoveToPreset(BrazilHighwayPreset.BR101_MorroDosCavalos);
+
         private static void MoveToPreset(BrazilHighwayPreset preset)
         {
             BrazilCesiumMapManager mgr = Object.FindFirstObjectByType<BrazilCesiumMapManager>();
