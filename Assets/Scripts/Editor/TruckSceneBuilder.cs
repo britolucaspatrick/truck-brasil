@@ -131,10 +131,10 @@ namespace TruckBrasil.Editor
             tilesetObj.transform.SetParent(cesiumGeoObj.transform, false);
             Cesium3DTileset tileset = tilesetObj.AddComponent<Cesium3DTileset>();
             tileset.ionAssetID = 2275207; // Google Photorealistic 3D Tiles
-            tileset.createPhysicsMeshes = false;
-            tileset.maximumScreenSpaceError = 16.0f;
+            tileset.createPhysicsMeshes = true;
+            tileset.maximumScreenSpaceError = 12.0f;
 
-            BrazilMapLocation initialLoc = BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR116_SerraDasAraras);
+            BrazilMapLocation initialLoc = BrazilCesiumMapManager.GetLocation(BrazilHighwayPreset.BR101_PonteRioNiteroi);
             cesiumGeoref.SetOriginLongitudeLatitudeHeight(initialLoc.Longitude, initialLoc.Latitude, initialLoc.HeightMeters);
 
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck

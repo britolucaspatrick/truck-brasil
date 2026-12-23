@@ -196,10 +196,17 @@ namespace TruckBrasil.UI
 
             if (m_distanceText != null)
             {
-                string routeName = m_cesiumMapManager != null
-                    ? m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant()
-                    : "BR-116 SERRA DO MAR";
-                m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
+                if (m_cesiumMapManager != null && m_cesiumMapManager.IsLoadingTiles)
+                {
+                    m_distanceText.text = m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant();
+                }
+                else
+                {
+                    string routeName = m_cesiumMapManager != null
+                        ? m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant()
+                        : "BR-116 SERRA DO MAR";
+                    m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
+                }
             }
 
             if (m_rpmBarFill != null)

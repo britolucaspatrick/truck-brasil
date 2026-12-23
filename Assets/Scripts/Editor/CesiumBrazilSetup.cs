@@ -37,11 +37,11 @@ namespace TruckBrasil.Editor
                 tilesetObj.transform.SetParent(georef.transform, false);
                 tileset = tilesetObj.AddComponent<Cesium3DTileset>();
                 tileset.ionAssetID = GooglePhotorealistic3DTilesAssetId;
-                tileset.createPhysicsMeshes = false;
-                tileset.maximumScreenSpaceError = 16.0f;
+                tileset.createPhysicsMeshes = true;
+                tileset.maximumScreenSpaceError = 12.0f;
             }
 
-            mapManager.ApplyPreset(BrazilHighwayPreset.BR116_SerraDasAraras);
+            mapManager.ApplyPreset(BrazilHighwayPreset.BR101_PonteRioNiteroi);
             Selection.activeGameObject = georef.gameObject;
             EditorUtility.DisplayDialog(
                 "Cesium Brasil Configurado",
