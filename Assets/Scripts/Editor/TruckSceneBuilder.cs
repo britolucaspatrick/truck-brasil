@@ -130,7 +130,7 @@ namespace TruckBrasil.Editor
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
 
             // Single clean compound BoxCollider on root for smooth, non-jittery driving
-            string physPath = $"{MaterialsDir}/TruckSlidePhys.physicsMaterial";
+            string physPath = $"{MaterialsDir}/TruckSlidePhys.asset";
             PhysicsMaterial slideMat = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(physPath);
             if (slideMat == null)
             {
