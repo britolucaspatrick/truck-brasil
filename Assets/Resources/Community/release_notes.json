@@ -1,0 +1,36 @@
+{
+  "repository": "britolucaspatrick/truck-brasil",
+  "appVersion": "v1.3.0",
+  "releases": [
+    {
+      "version": "v1.3.0",
+      "date": "2026-12-23",
+      "title": "100% da BR-101 & Open Source",
+      "entries": [
+        {
+          "author": "@britolucaspatrick",
+          "summary": "Rodovia BR-101 completa (4.650 km, 12 estados de RN ao RS) com streaming por chunks, Floating Origin e 3 biomas brasileiros."
+        },
+        {
+          "author": "@britolucaspatrick",
+          "summary": "Sistema de fretes, pedagios TAG, postos de combustivel, trafego IA continuo e minimapa GPS expandivel."
+        },
+        {
+          "author": "@britolucaspatrick",
+          "summary": "Fisica de caminhao 6x4 + carreta 3 eixos articulada, interior 3D com volante animado e preparacao Open Source (MIT)."
+        }
+      ]
+    },
+    {
+      "version": "v1.2.0",
+      "date": "2026-12-22",
+      "title": "Fundacao Unity 6 URP",
+      "entries": [
+        {
+          "author": "@britolucaspatrick",
+          "summary": "Migracao para Unity 6 URP PBR, skyboxes HDRI (Dia, Tarde e Noite), sintese de motor diesel e HUD tátil Android."
+        }
+      ]
+    }
+  ]
+}

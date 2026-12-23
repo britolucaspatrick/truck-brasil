@@ -415,17 +415,20 @@ namespace TruckBrasil.Editor
             Text freightText = CreateUiText(routePill.transform, "FreightText", "R$ 2.500  |  CARGA DE CAFE -> NATAL (RN) (85 KM)",
                 15, FontStyle.Bold, accentCyan, TextAnchor.LowerLeft, Vector2.zero, Vector2.one, new Vector2(18f, 8f), new Vector2(-14f, -6f));
 
-            // --- TOP-RIGHT ACTION PILLS ---
+            // --- TOP-RIGHT ACTION PILLS + SETTINGS GEAR ICON ---
+            Button settingsBtn = CreateGearIconButton(canvasObj.transform, "SettingsButton", glassPill,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -24f), new Vector2(58f, 58f),
+                accentCyan, Color.white);
             Button camBtn = CreatePillButton(canvasObj.transform, "CameraButton", "CAM: PERSEGUICAO", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-28f, -24f), new Vector2(245f, 58f), out Text camLbl);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-102f, -24f), new Vector2(245f, 58f), out Text camLbl);
             Button timeBtn = CreatePillButton(canvasObj.transform, "TimeButton", "CLIMA: DIA", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-288f, -24f), new Vector2(190f, 58f), out Text timeLbl);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-362f, -24f), new Vector2(190f, 58f), out Text timeLbl);
             Button steerBtn = CreatePillButton(canvasObj.transform, "SteeringButton", "DIR: BOTOES", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-493f, -24f), new Vector2(210f, 58f), out Text steerLbl);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-567f, -24f), new Vector2(210f, 58f), out Text steerLbl);
             Button audioBtn = CreatePillButton(canvasObj.transform, "AudioButton", "SOM: ON", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-718f, -24f), new Vector2(150f, 58f), out Text audioLbl);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-792f, -24f), new Vector2(150f, 58f), out Text audioLbl);
             Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "UF: RN", glassPill,
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-883f, -24f), new Vector2(135f, 58f), out Text routeLbl);
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-957f, -24f), new Vector2(135f, 58f), out Text routeLbl);
 
             // --- BOTTOM-CENTER DIGITAL INSTRUMENT CLUSTER ---
             GameObject cluster = CreatePanel(canvasObj.transform, "InstrumentCluster", glassDark,
@@ -645,6 +648,130 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_shiftUpButton").objectReferenceValue = shiftUpBtn;
             hudSo.FindProperty("m_shiftDownButton").objectReferenceValue = shiftDownBtn;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
+
+            // --- SETTINGS & COMMUNITY RELEASE NOTES MODAL (renders on top of everything) ---
+            GameObject settingsOverlay = CreatePanel(canvasObj.transform, "SettingsOverlay", new Color(0.02f, 0.04f, 0.08f, 0.94f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            GameObject settingsCard = CreatePanel(settingsOverlay.transform, "SettingsCard", new Color(0.06f, 0.09f, 0.14f, 0.98f),
+                new Vector2(0.10f, 0.08f), new Vector2(0.90f, 0.92f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            CreateAccentBar(settingsCard.transform, accentCyan, true);
+
+            // Header bar
+            GameObject settingsHeader = CreatePanel(settingsCard.transform, "SettingsHeader", glassDark,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(0f, 76f));
+            CreateUiText(settingsHeader.transform, "SettingsTitle", "CONFIGURACOES  |  RELEASE NOTES DA COMUNIDADE",
+                24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(28f, 0f), new Vector2(-390f, 0f));
+
+            Button refreshNotesBtn = CreatePillButton(settingsHeader.transform, "RefreshNotesBtn", "ATUALIZAR", new Color(0.10f, 0.38f, 0.62f, 0.96f),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-180f, 0f), new Vector2(180f, 48f), out _);
+            Button closeSettingsBtn = CreatePillButton(settingsHeader.transform, "CloseSettingsBtn", "FECHAR (X)", new Color(0.62f, 0.14f, 0.16f, 0.96f),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-20f, 0f), new Vector2(146f, 48f), out _);
+
+            // Status & Contributors strip
+            GameObject creditsStrip = CreatePanel(settingsCard.transform, "CreditsStrip", new Color(0.08f, 0.12f, 0.19f, 0.95f),
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -80f), new Vector2(0f, 78f));
+            Text settingsStatusText = CreateUiText(creditsStrip.transform, "SettingsStatusText", "NOTAS LOCAIS  |  britolucaspatrick/truck-brasil",
+                16, FontStyle.Bold, accentAmber, TextAnchor.UpperLeft,
+                Vector2.zero, Vector2.one, new Vector2(28f, 8f), new Vector2(-28f, -12f));
+            Text contributorsText = CreateUiText(creditsStrip.transform, "ContributorsText", "CREDITOS:  @britolucaspatrick",
+                17, FontStyle.Bold, new Color(0.85f, 0.92f, 1f), TextAnchor.LowerLeft,
+                Vector2.zero, Vector2.one, new Vector2(28f, 12f), new Vector2(-28f, -8f));
+            contributorsText.supportRichText = true;
+
+            // Scrollable Release Notes body
+            GameObject scrollObj = new GameObject("ReleaseNotesScrollView");
+            scrollObj.transform.SetParent(settingsCard.transform, false);
+            Image scrollBg = scrollObj.AddComponent<Image>();
+            scrollBg.color = new Color(0.04f, 0.06f, 0.10f, 0.90f);
+            RectTransform scrollRt = scrollObj.GetComponent<RectTransform>();
+            scrollRt.anchorMin = new Vector2(0.02f, 0.115f);
+            scrollRt.anchorMax = new Vector2(0.98f, 0.80f);
+            scrollRt.offsetMin = Vector2.zero;
+            scrollRt.offsetMax = Vector2.zero;
+
+            ScrollRect scrollRect = scrollObj.AddComponent<ScrollRect>();
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.scrollSensitivity = 35f;
+
+            GameObject viewportObj = new GameObject("Viewport");
+            viewportObj.transform.SetParent(scrollObj.transform, false);
+            viewportObj.AddComponent<RectMask2D>();
+            RectTransform viewportRt = viewportObj.GetComponent<RectTransform>();
+            viewportRt.anchorMin = Vector2.zero;
+            viewportRt.anchorMax = Vector2.one;
+            viewportRt.offsetMin = Vector2.zero;
+            viewportRt.offsetMax = Vector2.zero;
+
+            GameObject contentObj = new GameObject("Content");
+            contentObj.transform.SetParent(viewportObj.transform, false);
+            RectTransform contentRt = contentObj.AddComponent<RectTransform>();
+            contentRt.anchorMin = new Vector2(0f, 1f);
+            contentRt.anchorMax = new Vector2(1f, 1f);
+            contentRt.pivot = new Vector2(0.5f, 1f);
+            contentRt.anchoredPosition = Vector2.zero;
+            contentRt.sizeDelta = new Vector2(0f, 0f);
+
+            VerticalLayoutGroup contentLayout = contentObj.AddComponent<VerticalLayoutGroup>();
+            contentLayout.padding = new RectOffset(20, 20, 20, 20);
+            contentLayout.childAlignment = TextAnchor.UpperLeft;
+            contentLayout.childControlWidth = true;
+            contentLayout.childControlHeight = true;
+            contentLayout.childForceExpandWidth = true;
+            contentLayout.childForceExpandHeight = false;
+
+            ContentSizeFitter contentFitter = contentObj.AddComponent<ContentSizeFitter>();
+            contentFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            contentFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            GameObject bodyTextObj = new GameObject("ReleaseNotesBodyText");
+            bodyTextObj.transform.SetParent(contentObj.transform, false);
+            Text releaseNotesBodyText = bodyTextObj.AddComponent<Text>();
+            releaseNotesBodyText.font = s_uiFont;
+            releaseNotesBodyText.fontSize = 20;
+            releaseNotesBodyText.color = Color.white;
+            releaseNotesBodyText.alignment = TextAnchor.UpperLeft;
+            releaseNotesBodyText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            releaseNotesBodyText.verticalOverflow = VerticalWrapMode.Overflow;
+            releaseNotesBodyText.lineSpacing = 1.25f;
+            releaseNotesBodyText.supportRichText = true;
+            releaseNotesBodyText.raycastTarget = false;
+            releaseNotesBodyText.text = "Carregando notas da comunidade...";
+
+            scrollRect.viewport = viewportRt;
+            scrollRect.content = contentRt;
+
+            // Footer bar
+            GameObject settingsFooter = CreatePanel(settingsCard.transform, "SettingsFooter", glassDark,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 76f));
+            Button settingsAudioBtn = CreatePillButton(settingsFooter.transform, "SettingsAudioBtn", "SOM: ON", glassPill,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(160f, 48f), out Text settingsAudioLbl);
+            CreateUiText(settingsFooter.transform, "VersionBadge", "Truck Brasil v1.3.0 — MIT Open Source",
+                17, FontStyle.Bold, new Color(0.75f, 0.85f, 0.96f), TextAnchor.MiddleCenter,
+                new Vector2(0.22f, 0f), new Vector2(0.62f, 1f), Vector2.zero, Vector2.zero);
+            CreateUiText(settingsFooter.transform, "CommunityCallout", "Envie um PR no GitHub — seu @ aparece aqui!",
+                16, FontStyle.Bold, accentCyan, TextAnchor.MiddleRight,
+                new Vector2(0.58f, 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-24f, 0f));
+
+            settingsOverlay.SetActive(false);
+
+            // Wire TruckSettingsController
+            TruckSettingsController settingsCtrl = canvasObj.AddComponent<TruckSettingsController>();
+            SerializedObject setSo = new SerializedObject(settingsCtrl);
+            setSo.FindProperty("m_openSettingsButton").objectReferenceValue = settingsBtn;
+            setSo.FindProperty("m_settingsOverlay").objectReferenceValue = settingsOverlay;
+            setSo.FindProperty("m_closeSettingsButton").objectReferenceValue = closeSettingsBtn;
+            setSo.FindProperty("m_refreshNotesButton").objectReferenceValue = refreshNotesBtn;
+            setSo.FindProperty("m_statusText").objectReferenceValue = settingsStatusText;
+            setSo.FindProperty("m_contributorsText").objectReferenceValue = contributorsText;
+            setSo.FindProperty("m_releaseNotesBodyText").objectReferenceValue = releaseNotesBodyText;
+            setSo.FindProperty("m_notesScrollRect").objectReferenceValue = scrollRect;
+            setSo.FindProperty("m_settingsAudioToggleButton").objectReferenceValue = settingsAudioBtn;
+            setSo.FindProperty("m_settingsAudioLabel").objectReferenceValue = settingsAudioLbl;
+            setSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void EnsureUrpPipelineConfigured()
@@ -877,6 +1004,82 @@ namespace TruckBrasil.Editor
 
             labelText = CreateUiText(obj.transform, "Label", label, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             return btn;
+        }
+
+        private static Button CreateGearIconButton(Transform parent, string name, Color bgColor, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos, Vector2 sizeDelta, Color accentColor, Color iconColor)
+        {
+            GameObject obj = CreatePanel(parent, name, bgColor, anchorMin, anchorMax, pivot, anchoredPos, sizeDelta);
+            CreateAccentBar(obj.transform, accentColor, true);
+            Button btn = obj.AddComponent<Button>();
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.15f, 1.15f, 1.2f, 1f);
+            cb.pressedColor = new Color(0.75f, 0.85f, 1f, 1f);
+            btn.colors = cb;
+
+            float iconSize = Mathf.Min(sizeDelta.x, sizeDelta.y) * 0.62f;
+            CreateGearIcon(obj.transform, iconSize, iconColor, bgColor);
+            return btn;
+        }
+
+        private static void CreateGearIcon(Transform parent, float size, Color iconColor, Color holeColor)
+        {
+            GameObject iconRoot = new GameObject("GearIcon");
+            iconRoot.transform.SetParent(parent, false);
+            RectTransform rootRt = iconRoot.AddComponent<RectTransform>();
+            rootRt.anchorMin = new Vector2(0.5f, 0.5f);
+            rootRt.anchorMax = new Vector2(0.5f, 0.5f);
+            rootRt.pivot = new Vector2(0.5f, 0.5f);
+            rootRt.anchoredPosition = new Vector2(0f, -1f);
+            rootRt.sizeDelta = new Vector2(size, size);
+
+            // 4 rotated bars forming 8 gear teeth
+            for (int i = 0; i < 4; i++)
+            {
+                GameObject tooth = new GameObject($"Tooth_{i}");
+                tooth.transform.SetParent(iconRoot.transform, false);
+                Image img = tooth.AddComponent<Image>();
+                img.color = iconColor;
+                img.raycastTarget = false;
+                RectTransform rt = tooth.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(size * 0.22f, size * 0.88f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, i * 45f);
+            }
+
+            // 2 rotated squares forming the octagonal gear body
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject body = new GameObject($"Body_{i}");
+                body.transform.SetParent(iconRoot.transform, false);
+                Image img = body.AddComponent<Image>();
+                img.color = iconColor;
+                img.raycastTarget = false;
+                RectTransform rt = body.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(size * 0.58f, size * 0.58f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, i * 45f);
+            }
+
+            // 2 rotated squares forming the hollow center hole
+            for (int i = 0; i < 2; i++)
+            {
+                GameObject hole = new GameObject($"Hole_{i}");
+                hole.transform.SetParent(iconRoot.transform, false);
+                Image img = hole.AddComponent<Image>();
+                img.color = holeColor;
+                img.raycastTarget = false;
+                RectTransform rt = hole.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(size * 0.26f, size * 0.26f);
+                rt.localRotation = Quaternion.Euler(0f, 0f, i * 45f);
+            }
         }
 
         private static RectTransform CreateGpsArrowMarker(Transform parent, string name, float size, Color color)
