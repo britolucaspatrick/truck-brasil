@@ -48,6 +48,13 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_shiftUpButton;
         [SerializeField] private Button m_shiftDownButton;
 
+        [Header("Full-Screen Map Loading Overlay")]
+        [SerializeField] private GameObject m_loadingOverlay;
+        [SerializeField] private Text m_loadingRouteTitle;
+        [SerializeField] private Text m_loadingStatusText;
+        [SerializeField] private RectTransform m_loadingBarFill;
+        [SerializeField] private Button m_loadingOfflineButton;
+
         private void Start()
         {
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
@@ -126,6 +133,18 @@ namespace TruckBrasil.UI
                 });
             }
 
+            if (m_loadingOfflineButton != null)
+            {
+                m_loadingOfflineButton.onClick.AddListener(() =>
+                {
+                    if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
+                    if (m_cesiumMapManager != null)
+                    {
+                        m_cesiumMapManager.SwitchToOfflineMode();
+                    }
+                });
+            }
+
             RefreshButtonLabels();
         }
 
@@ -161,6 +180,32 @@ namespace TruckBrasil.UI
 
         private void Update()
         {
+            // Atualiza tela inteira de loading enquanto o mapa 3D do Cesium carrega
+            if (m_loadingOverlay != null)
+            {
+                bool showLoading = m_cesiumMapManager != null && m_cesiumMapManager.IsLoadingTiles;
+                if (m_loadingOverlay.activeSelf != showLoading)
+                {
+                    m_loadingOverlay.SetActive(showLoading);
+                }
+
+                if (showLoading)
+                {
+                    if (m_loadingRouteTitle != null)
+                    {
+                        m_loadingRouteTitle.text = m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant();
+                    }
+                    if (m_loadingStatusText != null)
+                    {
+                        m_loadingStatusText.text = m_cesiumMapManager.LoadingStatus;
+                    }
+                    if (m_loadingBarFill != null)
+                    {
+                        m_loadingBarFill.anchorMax = new Vector2(Mathf.Clamp01(m_cesiumMapManager.LoadingProgress), 1f);
+                    }
+                }
+            }
+
             // Push mobile touch pedal & steering state to TruckInput
             if (TruckInput.Instance != null)
             {

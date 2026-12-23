@@ -487,6 +487,30 @@ namespace TruckBrasil.Editor
                 new Color(0.08f, 0.36f, 0.22f, 0.88f), new Color(0.14f, 0.72f, 0.40f, 0.98f),
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-36f, 36f), new Vector2(160f, 215f), 24);
 
+            // --- FULL-SCREEN MAP LOADING OVERLAY (renders on top of everything while Cesium 3D loads) ---
+            GameObject loadingOverlay = CreatePanel(canvasObj.transform, "MapLoadingOverlay", new Color(0.03f, 0.05f, 0.09f, 0.96f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            GameObject loadingCard = CreatePanel(loadingOverlay.transform, "LoadingCard", new Color(0.07f, 0.10f, 0.16f, 0.98f),
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(820f, 320f));
+            CreateAccentBar(loadingCard.transform, accentCyan, true);
+
+            CreateUiText(loadingCard.transform, "LoadingHeader", "TRUCK BRASIL  |  CARREGANDO MAPA 3D REAL", 22, FontStyle.Bold, accentCyan, TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(24f, -66f), new Vector2(-24f, -20f));
+            Text loadingRouteTitle = CreateUiText(loadingCard.transform, "LoadingRouteTitle", "PONTE RIO-NITEROI BR-101 (RJ)", 32, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.5f), new Vector2(1f, 0.8f), new Vector2(24f, 0f), new Vector2(-24f, 0f));
+
+            GameObject loadingTrack = CreatePanel(loadingCard.transform, "LoadingBarTrack", new Color(0.14f, 0.19f, 0.28f, 1f),
+                new Vector2(0.08f, 0.36f), new Vector2(0.92f, 0.46f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            RectTransform loadingBarFill = CreatePanel(loadingTrack.transform, "LoadingBarFill", accentAmber,
+                new Vector2(0f, 0f), new Vector2(0.15f, 1f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero).GetComponent<RectTransform>();
+
+            Text loadingStatusText = CreateUiText(loadingCard.transform, "LoadingStatusText", "Baixando relevo e asfalto 3D real...", 20, FontStyle.Normal, new Color(0.80f, 0.88f, 0.96f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0.20f), new Vector2(1f, 0.34f), new Vector2(24f, 0f), new Vector2(-24f, 0f));
+
+            Button loadingOfflineBtn = CreatePillButton(loadingCard.transform, "LoadingOfflineBtn", "USAR MODO OFFLINE", new Color(0.18f, 0.24f, 0.34f, 0.95f),
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(280f, 48f), out _);
+            loadingOverlay.SetActive(false);
+
             // Wire every reference in TruckHudController
             SerializedObject hudSo = new SerializedObject(hud);
             hudSo.FindProperty("m_truckController").objectReferenceValue = truck;
@@ -519,6 +543,11 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_brakePedalButton").objectReferenceValue = brakePedal;
             hudSo.FindProperty("m_shiftUpButton").objectReferenceValue = shiftUpBtn;
             hudSo.FindProperty("m_shiftDownButton").objectReferenceValue = shiftDownBtn;
+            hudSo.FindProperty("m_loadingOverlay").objectReferenceValue = loadingOverlay;
+            hudSo.FindProperty("m_loadingRouteTitle").objectReferenceValue = loadingRouteTitle;
+            hudSo.FindProperty("m_loadingStatusText").objectReferenceValue = loadingStatusText;
+            hudSo.FindProperty("m_loadingBarFill").objectReferenceValue = loadingBarFill;
+            hudSo.FindProperty("m_loadingOfflineButton").objectReferenceValue = loadingOfflineBtn;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
         }
 
