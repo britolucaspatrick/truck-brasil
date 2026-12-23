@@ -1,0 +1,44 @@
+VBCSCompilerPreWarmer: watching VBCSCompiler (PID 6432)
+VBCSCompilerPreWarmer: pre-warm launched (dotnet PID 33152)
+VBCSCompiler prewarm took 27.46 ms
+[Licensing::Module] Trying to connect to existing licensing client channel...
+Built from '6000.7/respin/6000.7.1f1-618ebe43abe6' branch; Version is '6000.7.1f1 (d6f3d73be958) revision 14087127'; Using compiler version '195136248'; Build Type 'Release'
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-patri" at "2026-12-22T19:02:49.2827951Z"
+OS: 'Windows 11  (10.0.26300) CoreSingleLanguage' Language: 'pt' Physical Memory: 32456 MB
+BatchMode: 1, IsHumanControllingUs: 0, StartBugReporterOnCrash: 0, Is64bit: 1
+System  architecture: x64
+Process architecture: x64
+Date: 2026-12-22T19:02:49Z
+[Licensing::Client] Code 10 while verifying Licensing Client signature (process Id: 29148, path: "C:/Program Files/WindowsApps/UnityTechnologies.UnityHub_4.0.4.65535_x64__2vrhnee42bhxm/app/UnityLicensingClient_V1/Unity.Licensing.Client.exe")
+[Licensing::Module] LicensingClient has failed validation; ignoring
+[Licensing::Client] Handshaking with LicensingClient:
+  Version:                 1.19.0+4cc3dda
+  Session Id:              a02b606ac1bb4b84abd95a137386c277
+  Correlation Id:          471fd5ec91af025e093c15ddbb777c36
+  External correlation Id: 3789563680677086010
+  Machine Id:              JK4izr41RnEJapq5Y6+8PcS1Qd8=
+[Licensing::Module] Successfully connected to LicensingClient on channel: "LicenseClient-patri" (connect: 0.00s, validation: 0.00s, handshake: 0.05s)
+[Licensing::IpcConnector] Successfully connected to: "LicenseClient-patri-notifications" at "2026-12-22T19:02:49.3385329Z"
+[Licensing::Module] Error: Access token is unavailable; failed to update
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] License group:
+  Id: 4673527820714-UnityPersXXXX
+  Product: Unity Personal
+  Type: Assigned
+  Expiration: Unlimited
+[Licensing::Client] Successfully updated license, isAsync: True, time: 0.00
+[Licensing::Client] Successfully resolved entitlement details
+[Licensing::Module] Licensing Background thread has ended after 0.07s
+
+COMMAND LINE ARGUMENTS:
+C:\Program Files\Unity\Hub\Editor\6000.7.1f1\Editor\Unity.exe
+-batchmode
+-projectPath
+C:\GitHub\truck-brasil
+-executeMethod
+TruckBrasil.Editor.TruckBuildScript.BuildAndroid
+-logFile
+build.log
+Successfully changed project path to: C:\GitHub\truck-brasil
+C:/GitHub/truck-brasil
+[ExitDontLaunchBugReporter] Exiting without the bug reporter. Application will exit with return code 1

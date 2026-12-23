@@ -28,9 +28,11 @@ namespace TruckBrasil.Input
         };
     }
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TruckInput : MonoBehaviour
     {
-        public static TruckInput Instance { get; private set; }
+        private static TruckInput s_instance;
+        public static TruckInput Instance => s_instance;
 
         public float Throttle { get; private set; }
         public float Brake { get; private set; }
@@ -41,21 +43,19 @@ namespace TruckBrasil.Input
 
         private void Awake()
         {
-            if (Instance != null && Instance != this)
+            if (s_instance != null && s_instance != this)
             {
                 Destroy(gameObject);
                 return;
             }
-            Instance = this;
+            s_instance = this;
         }
 
         private void Update()
         {
-            // Keyboard / Emulator fallback inputs
             float rawThrottle = UnityEngine.Input.GetAxis("Vertical");
             float rawSteering = UnityEngine.Input.GetAxis("Horizontal");
 
-            // Allow overriding via UI buttons or steering wheel
             Throttle = Mathf.Clamp01(Mathf.Max(rawThrottle, m_uiThrottle));
             Brake = Mathf.Clamp01(Mathf.Max(-rawThrottle * (rawThrottle < 0 ? 1f : 0f), m_uiBrake));
 
@@ -66,7 +66,6 @@ namespace TruckBrasil.Input
             ShiftDownRequested = UnityEngine.Input.GetKeyDown(KeyCode.Q) || m_shiftDownTriggered;
             IgnitionPressed = UnityEngine.Input.GetKeyDown(KeyCode.I);
 
-            // Reset transient triggers
             m_shiftUpTriggered = false;
             m_shiftDownTriggered = false;
         }
@@ -74,6 +73,7 @@ namespace TruckBrasil.Input
         private float m_uiThrottle;
         private float m_uiBrake;
         private float m_uiSteering;
+        private bool m_shiftUpCorrected;
         private bool m_shiftUpTriggered;
         private bool m_shiftDownTriggered;
 
