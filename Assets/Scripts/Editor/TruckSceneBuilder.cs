@@ -377,14 +377,28 @@ namespace TruckBrasil.Editor
             camSo.FindProperty("m_target").objectReferenceValue = truckObj.transform;
             camSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // 5. Modern Dark-Glass Mobile Automotive HUD Canvas
-            BuildModernHud(truckController, camController, timeManager, cesiumMapManager);
+            // 4b. Top-Down Orthographic Minimap Camera (renders real-time satellite/3D GPS view)
+            GameObject minimapCamObj = new GameObject("Minimap_Camera");
+            UnityEngine.Camera minimapCam = minimapCamObj.AddComponent<UnityEngine.Camera>();
+            minimapCam.clearFlags = UnityEngine.CameraClearFlags.SolidColor;
+            minimapCam.backgroundColor = new Color(0.05f, 0.09f, 0.14f, 1f);
+            minimapCam.orthographic = true;
+            minimapCam.orthographicSize = 115f;
+            minimapCam.nearClipPlane = 1f;
+            minimapCam.farClipPlane = 2000f;
+            minimapCam.depth = -10f;
+            minimapCamObj.AddComponent<UniversalAdditionalCameraData>();
+            minimapCamObj.transform.position = new Vector3(0f, 260f, 0f);
+            minimapCamObj.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+
+            // 5. Modern Dark-Glass Mobile Automotive HUD Canvas + Minimap
+            BuildModernHud(truckController, camController, timeManager, cesiumMapManager, minimapCam);
 
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainScene.unity");
             Debug.Log("[TruckBrasil] Realistic MainScene rebuilt with detailed 6x4 truck, PBR BR-116 Serra highway, HDRI skyboxes, and modern mobile HUD!");
         }
 
-        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilCesiumMapManager cesiumMgr)
+        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilCesiumMapManager cesiumMgr, UnityEngine.Camera minimapCam)
         {
             GameObject canvasObj = new GameObject("TruckDashboard_Canvas");
             Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -486,6 +500,99 @@ namespace TruckBrasil.Editor
             TouchHoldButton gasPedal = CreateTouchControl(canvasObj.transform, "GasPedalBtn", "ACELERAR",
                 new Color(0.08f, 0.36f, 0.22f, 0.88f), new Color(0.14f, 0.72f, 0.40f, 0.98f),
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-36f, 36f), new Vector2(160f, 215f), 24);
+
+            // --- MINIMAP WIDGET (directly below the current route label) ---
+            GameObject minimapFrame = CreatePanel(canvasObj.transform, "MinimapWidget", glassDark,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -92f), new Vector2(280f, 224f));
+            CreateAccentBar(minimapFrame.transform, accentCyan, true);
+            Button minimapBtn = minimapFrame.AddComponent<Button>();
+
+            GameObject minimapImgObj = new GameObject("MinimapRawImage");
+            minimapImgObj.transform.SetParent(minimapFrame.transform, false);
+            RawImage minimapRawImg = minimapImgObj.AddComponent<RawImage>();
+            minimapRawImg.raycastTarget = false;
+            RectTransform minimapImgRt = minimapImgObj.GetComponent<RectTransform>();
+            minimapImgRt.anchorMin = Vector2.zero;
+            minimapImgRt.anchorMax = Vector2.one;
+            minimapImgRt.offsetMin = new Vector2(6f, 30f);
+            minimapImgRt.offsetMax = new Vector2(-6f, -30f);
+
+            Text minimapCompassText = CreateUiText(minimapFrame.transform, "MinimapCompass", "GPS  N  (000°)", 14, FontStyle.Bold, accentCyan, TextAnchor.MiddleCenter,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(6f, -28f), new Vector2(-6f, -4f));
+            CreateUiText(minimapFrame.transform, "MinimapHint", "TOQUE PARA EXPANDIR", 13, FontStyle.Bold, new Color(0.85f, 0.92f, 1f), TextAnchor.MiddleCenter,
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(6f, 4f), new Vector2(-6f, 28f));
+
+            RectTransform minimapArrowRt = CreateGpsArrowMarker(minimapImgObj.transform, "PlayerArrow", 20f, accentAmber);
+
+            // --- FULL-SCREEN EXPANDED DETAILED MAP OVERLAY ---
+            GameObject expandedOverlay = CreatePanel(canvasObj.transform, "ExpandedMapOverlay", new Color(0.03f, 0.05f, 0.09f, 0.95f),
+                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+
+            GameObject expandedMapContainer = CreatePanel(expandedOverlay.transform, "ExpandedMapFrame", new Color(0.06f, 0.10f, 0.15f, 1f),
+                new Vector2(0.03f, 0.13f), new Vector2(0.97f, 0.87f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            CreateAccentBar(expandedMapContainer.transform, accentCyan, true);
+
+            GameObject expandedRawObj = new GameObject("ExpandedMapRawImage");
+            expandedRawObj.transform.SetParent(expandedMapContainer.transform, false);
+            RawImage expandedRawImg = expandedRawObj.AddComponent<RawImage>();
+            expandedRawImg.raycastTarget = false;
+            RectTransform expandedRawRt = expandedRawObj.GetComponent<RectTransform>();
+            expandedRawRt.anchorMin = Vector2.zero;
+            expandedRawRt.anchorMax = Vector2.one;
+            expandedRawRt.offsetMin = new Vector2(6f, 6f);
+            expandedRawRt.offsetMax = new Vector2(-6f, -6f);
+
+            RectTransform expandedArrowRt = CreateGpsArrowMarker(expandedRawObj.transform, "ExpandedPlayerArrow", 32f, accentAmber);
+
+            // Top bar of expanded map
+            GameObject expTopBar = CreatePanel(expandedOverlay.transform, "ExpandedTopBar", glassDark,
+                new Vector2(0.03f, 0.89f), new Vector2(0.97f, 0.97f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            CreateAccentBar(expTopBar.transform, accentAmber, true);
+            Text expandedTitleText = CreateUiText(expTopBar.transform, "ExpandedTitle", "MAPA DETALHADO  |  PONTE RIO-NITEROI BR-101 (RJ)", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-430f, 0f));
+
+            Button expNextRouteBtn = CreatePillButton(expTopBar.transform, "ExpandedNextRouteBtn", "TROCAR ROTA 3D", new Color(0.12f, 0.34f, 0.56f, 0.96f),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-176f, 0f), new Vector2(220f, 54f), out _);
+            Button closeExpandedBtn = CreatePillButton(expTopBar.transform, "CloseExpandedMapBtn", "FECHAR (X)", new Color(0.62f, 0.14f, 0.16f, 0.96f),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(146f, 54f), out _);
+
+            // Zoom +/- buttons on right side of expanded map
+            Button zoomInBtn = CreatePillButton(expandedMapContainer.transform, "MapZoomInBtn", "+", glassDark,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-24f, 44f), new Vector2(68f, 68f), out _);
+            Button zoomOutBtn = CreatePillButton(expandedMapContainer.transform, "MapZoomOutBtn", "-", glassDark,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-24f, -44f), new Vector2(68f, 68f), out _);
+
+            // Bottom detailed telemetry bar of expanded map
+            GameObject expBottomBar = CreatePanel(expandedOverlay.transform, "ExpandedBottomBar", glassDark,
+                new Vector2(0.03f, 0.03f), new Vector2(0.97f, 0.115f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            Text expandedCoordsText = CreateUiText(expBottomBar.transform, "ExpandedCoords", "GPS: -22.8712, -43.1538  |  ALT: 45m  |  RUMO: L (086°)", 18, FontStyle.Bold, accentCyan, TextAnchor.UpperCenter,
+                Vector2.zero, Vector2.one, new Vector2(16f, 4f), new Vector2(-16f, -8f));
+            Text expandedStatsText = CreateUiText(expBottomBar.transform, "ExpandedStats", "VEL: 0 km/h  |  MARCHA: 1  |  PERCORRIDO: 0.0 km  |  DIESEL: 100%", 18, FontStyle.Bold, Color.white, TextAnchor.LowerCenter,
+                Vector2.zero, Vector2.one, new Vector2(16f, 8f), new Vector2(-16f, -4f));
+            expandedOverlay.SetActive(false);
+
+            // Wire TruckMinimapController
+            TruckMinimapController minimapCtrl = canvasObj.AddComponent<TruckMinimapController>();
+            SerializedObject mmSo = new SerializedObject(minimapCtrl);
+            mmSo.FindProperty("m_minimapCamera").objectReferenceValue = minimapCam;
+            mmSo.FindProperty("m_truckTarget").objectReferenceValue = truck.transform;
+            mmSo.FindProperty("m_truckController").objectReferenceValue = truck;
+            mmSo.FindProperty("m_cesiumMapManager").objectReferenceValue = cesiumMgr;
+            mmSo.FindProperty("m_minimapRawImage").objectReferenceValue = minimapRawImg;
+            mmSo.FindProperty("m_minimapExpandButton").objectReferenceValue = minimapBtn;
+            mmSo.FindProperty("m_minimapPlayerArrow").objectReferenceValue = minimapArrowRt;
+            mmSo.FindProperty("m_minimapCompassText").objectReferenceValue = minimapCompassText;
+            mmSo.FindProperty("m_expandedMapOverlay").objectReferenceValue = expandedOverlay;
+            mmSo.FindProperty("m_expandedMapRawImage").objectReferenceValue = expandedRawImg;
+            mmSo.FindProperty("m_expandedPlayerArrow").objectReferenceValue = expandedArrowRt;
+            mmSo.FindProperty("m_expandedTitleText").objectReferenceValue = expandedTitleText;
+            mmSo.FindProperty("m_expandedCoordsText").objectReferenceValue = expandedCoordsText;
+            mmSo.FindProperty("m_expandedStatsText").objectReferenceValue = expandedStatsText;
+            mmSo.FindProperty("m_closeExpandedButton").objectReferenceValue = closeExpandedBtn;
+            mmSo.FindProperty("m_zoomInButton").objectReferenceValue = zoomInBtn;
+            mmSo.FindProperty("m_zoomOutButton").objectReferenceValue = zoomOutBtn;
+            mmSo.FindProperty("m_expandedNextRouteButton").objectReferenceValue = expNextRouteBtn;
+            mmSo.ApplyModifiedPropertiesWithoutUndo();
 
             // --- FULL-SCREEN MAP LOADING OVERLAY (renders on top of everything while Cesium 3D loads) ---
             GameObject loadingOverlay = CreatePanel(canvasObj.transform, "MapLoadingOverlay", new Color(0.03f, 0.05f, 0.09f, 0.96f),
@@ -781,6 +888,56 @@ namespace TruckBrasil.Editor
 
             labelText = CreateUiText(obj.transform, "Label", label, 18, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             return btn;
+        }
+
+        private static RectTransform CreateGpsArrowMarker(Transform parent, string name, float size, Color color)
+        {
+            GameObject pivot = new GameObject(name);
+            pivot.transform.SetParent(parent, false);
+            RectTransform pivotRt = pivot.AddComponent<RectTransform>();
+            pivotRt.anchorMin = new Vector2(0.5f, 0.5f);
+            pivotRt.anchorMax = new Vector2(0.5f, 0.5f);
+            pivotRt.pivot = new Vector2(0.5f, 0.5f);
+            pivotRt.anchoredPosition = Vector2.zero;
+            pivotRt.sizeDelta = new Vector2(size, size);
+
+            // Outer white border diamond
+            GameObject border = new GameObject("Border");
+            border.transform.SetParent(pivot.transform, false);
+            Image borderImg = border.AddComponent<Image>();
+            borderImg.color = Color.white;
+            borderImg.raycastTarget = false;
+            RectTransform bRt = border.GetComponent<RectTransform>();
+            bRt.anchorMin = new Vector2(0.5f, 0.5f);
+            bRt.anchorMax = new Vector2(0.5f, 0.5f);
+            bRt.sizeDelta = new Vector2(size * 0.78f, size * 0.78f);
+            bRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+            // Inner amber marker
+            GameObject core = new GameObject("Core");
+            core.transform.SetParent(pivot.transform, false);
+            Image coreImg = core.AddComponent<Image>();
+            coreImg.color = color;
+            coreImg.raycastTarget = false;
+            RectTransform cRt = core.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cRt.sizeDelta = new Vector2(size * 0.58f, size * 0.58f);
+            cRt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+
+            // Forward heading nose tip
+            GameObject nose = new GameObject("NoseTip");
+            nose.transform.SetParent(pivot.transform, false);
+            Image noseImg = nose.AddComponent<Image>();
+            noseImg.color = new Color(0.16f, 0.85f, 1f, 1f);
+            noseImg.raycastTarget = false;
+            RectTransform nRt = nose.GetComponent<RectTransform>();
+            nRt.anchorMin = new Vector2(0.5f, 0.5f);
+            nRt.anchorMax = new Vector2(0.5f, 0.5f);
+            nRt.anchoredPosition = new Vector2(0f, size * 0.45f);
+            nRt.sizeDelta = new Vector2(size * 0.28f, size * 0.36f);
+
+            return pivotRt;
         }
 
         private static TouchHoldButton CreateTouchControl(Transform parent, string name, string label, Color normalColor, Color pressedColor, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos, Vector2 sizeDelta, int fontSize)
