@@ -56,11 +56,21 @@ namespace TruckBrasil.Input
             float rawThrottle = UnityEngine.Input.GetAxis("Vertical");
             float rawSteering = UnityEngine.Input.GetAxis("Horizontal");
 
+            float tiltSteering = 0f;
+            if (Core.GamePreferences.SteeringMode == SteeringControlMode.Tilt)
+            {
+                float accelX = UnityEngine.Input.acceleration.x;
+                if (Mathf.Abs(accelX) > 0.06f)
+                {
+                    tiltSteering = Mathf.Clamp(accelX * 2.2f, -1f, 1f);
+                }
+            }
+
             Throttle = Mathf.Clamp01(Mathf.Max(rawThrottle, m_uiThrottle));
             Brake = Mathf.Clamp01(Mathf.Max(-rawThrottle * (rawThrottle < 0 ? 1f : 0f), m_uiBrake));
 
-            float targetSteering = Mathf.Clamp(rawSteering + m_uiSteering, -1f, 1f);
-            Steering = Mathf.MoveTowards(Steering, targetSteering, Time.deltaTime * 4f);
+            float targetSteering = Mathf.Clamp(rawSteering + m_uiSteering + tiltSteering, -1f, 1f);
+            Steering = Mathf.MoveTowards(Steering, targetSteering, Time.deltaTime * 5f);
 
             ShiftUpRequested = UnityEngine.Input.GetKeyDown(KeyCode.E) || m_shiftUpTriggered;
             ShiftDownRequested = UnityEngine.Input.GetKeyDown(KeyCode.Q) || m_shiftDownTriggered;

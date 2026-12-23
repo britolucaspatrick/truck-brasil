@@ -13,9 +13,9 @@ namespace TruckBrasil.Core
 
         public static CameraMode CameraMode
         {
-            get => Enum.TryParse(PlayerPrefs.GetString(KeyCameraMode, nameof(CameraMode.Cab)), out CameraMode mode)
+            get => Enum.TryParse(PlayerPrefs.GetString(KeyCameraMode, nameof(CameraMode.Chase)), out CameraMode mode)
                 ? mode
-                : CameraMode.Cab;
+                : CameraMode.Chase;
             set
             {
                 PlayerPrefs.SetString(KeyCameraMode, value.ToString());
