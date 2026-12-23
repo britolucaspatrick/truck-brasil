@@ -113,8 +113,10 @@ namespace TruckBrasil.Camera
 
                 case CameraMode.Chase:
                 default:
-                    targetPosition = m_target.TransformPoint(m_chaseOffset);
-                    Vector3 chaseLook = m_target.TransformPoint(new Vector3(0f, 2.4f, 4.5f));
+                    float steerInput = TruckBrasil.Input.TruckInput.Instance != null ? TruckBrasil.Input.TruckInput.Instance.Steering : 0f;
+                    Vector3 dynamicChaseOffset = m_chaseOffset + new Vector3(-steerInput * 1.4f, 0f, 0f);
+                    targetPosition = m_target.TransformPoint(dynamicChaseOffset);
+                    Vector3 chaseLook = m_target.TransformPoint(new Vector3(steerInput * 2.2f, 2.4f, 6.5f));
                     targetRotation = Quaternion.LookRotation(chaseLook - targetPosition, Vector3.up);
                     break;
             }

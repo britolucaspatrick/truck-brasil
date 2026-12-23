@@ -70,7 +70,9 @@ namespace TruckBrasil.Input
             Brake = Mathf.Clamp01(Mathf.Max(-rawThrottle * (rawThrottle < 0 ? 1f : 0f), m_uiBrake));
 
             float targetSteering = Mathf.Clamp(rawSteering + m_uiSteering + tiltSteering, -1f, 1f);
-            Steering = Mathf.MoveTowards(Steering, targetSteering, Time.deltaTime * 5f);
+            // Esterçamento progressivo ao apertar, retorno rápido e firme ao centro ao soltar
+            float steerRate = Mathf.Abs(targetSteering) > 0.05f ? 3.2f : 6.8f;
+            Steering = Mathf.MoveTowards(Steering, targetSteering, Time.deltaTime * steerRate);
 
             ShiftUpRequested = UnityEngine.Input.GetKeyDown(KeyCode.E) || m_shiftUpTriggered;
             ShiftDownRequested = UnityEngine.Input.GetKeyDown(KeyCode.Q) || m_shiftDownTriggered;

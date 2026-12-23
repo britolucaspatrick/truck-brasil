@@ -1,6 +1,7 @@
 using UnityEngine;
 using TruckBrasil.Core;
 using TruckBrasil.Input;
+using TruckBrasil.Environment;
 
 namespace TruckBrasil.Vehicle
 {
@@ -15,13 +16,13 @@ namespace TruckBrasil.Vehicle
         private readonly float[] m_gearRatios = { 0f, 14.5f, 10.2f, 7.5f, 5.4f, 4.0f, 3.0f, 2.2f, 1.6f, 1.2f, 1.0f, 0.82f, 0.65f };
 
         [Header("Vehicle Dynamics & Air Brakes")]
-        [SerializeField] private float m_maxSteeringAngle = 32f;
+        [SerializeField] private float m_maxSteeringAngle = 30f;
         [SerializeField] private float m_brakeForce = 8000f;
-        [SerializeField] private float m_drag = 0.05f;
+        [SerializeField] private float m_drag = 0.04f;
         [SerializeField] private float m_serviceBrakeForce = 12000f;
         [SerializeField] private float m_parkingBrakeForce = 20000f;
-        [SerializeField] private float m_aerodynamicDrag = 0.4f;
-        [SerializeField] private float m_maxSpeedKmh = 112f;
+        [SerializeField] private float m_aerodynamicDrag = 0.35f;
+        [SerializeField] private float m_maxSpeedKmh = 108f;
 
         [Header("Visual Wheels & Lights (Optional)")]
         [SerializeField] private Transform[] m_frontWheels;
@@ -32,6 +33,9 @@ namespace TruckBrasil.Vehicle
         [SerializeField] private Renderer[] m_brakeLightRenderers;
 
         private Rigidbody m_rb;
+        private Rigidbody m_trailerRb;
+        private BR101ChunkStreamer m_streamer;
+
         private float m_currentRpm;
         private int m_currentGear = 1;
         private float m_fuelPercent = 100f;
@@ -43,6 +47,7 @@ namespace TruckBrasil.Vehicle
         private float m_wheelSpinAngle;
         private float m_distanceTraveledMeters;
         private Vector3 m_lastPosition;
+        private bool m_isReversing;
 
         public float DistanceKm => m_distanceTraveledMeters * 0.001f;
         public float NormalizedSpeed => Mathf.Clamp01(Mathf.Abs(m_currentSpeedKmh) / Mathf.Max(m_maxSpeedKmh, 1f));
@@ -57,7 +62,7 @@ namespace TruckBrasil.Vehicle
         {
             SpeedKmh = m_currentSpeedKmh,
             Rpm = m_currentRpm,
-            Gear = m_currentGear,
+            Gear = m_isReversing ? -1 : m_currentGear,
             Throttle = TruckInput.Instance != null ? TruckInput.Instance.Throttle : 0f,
             Brake = TruckInput.Instance != null ? TruckInput.Instance.Brake : 0f,
             Steering = TruckInput.Instance != null ? TruckInput.Instance.Steering : 0f,
@@ -71,10 +76,7 @@ namespace TruckBrasil.Vehicle
             if (m_headlights == null) return;
             for (int i = 0; i < m_headlights.Length; i++)
             {
-                if (m_headlights[i] != null)
-                {
-                    m_headlights[i].enabled = enabled;
-                }
+                if (m_headlights[i] != null) m_headlights[i].enabled = enabled;
             }
         }
 
@@ -83,12 +85,19 @@ namespace TruckBrasil.Vehicle
             m_rb = GetComponent<Rigidbody>();
             m_rb.mass = 14500f;
             m_rb.linearDamping = m_drag;
-            m_rb.angularDamping = 4.0f;
-            m_rb.centerOfMass = new Vector3(0f, 0.55f, 0.2f);
+            m_rb.angularDamping = 5.5f;
+            m_rb.centerOfMass = new Vector3(0f, 0.50f, 0.35f);
             m_rb.constraints = RigidbodyConstraints.FreezeRotationZ;
             m_currentRpm = m_idleRpm;
             m_currentGear = 1;
             m_lastPosition = transform.position;
+        }
+
+        private void Start()
+        {
+            m_streamer = FindFirstObjectByType<BR101ChunkStreamer>();
+            GameObject trailer = GameObject.Find("Trailer_Bau_3Eixos");
+            if (trailer != null) m_trailerRb = trailer.GetComponent<Rigidbody>();
         }
 
         private void FixedUpdate()
@@ -106,7 +115,12 @@ namespace TruckBrasil.Vehicle
             float forwardSpeedMs = Vector3.Dot(m_rb.linearVelocity, transform.forward);
             m_currentSpeedKmh = forwardSpeedMs * 3.6f;
 
-            m_distanceTraveledMeters += Vector3.Distance(transform.position, m_lastPosition);
+            // Ignora saltos grandes de teletransporte/Floating Origin no odômetro
+            float frameDist = Vector3.Distance(transform.position, m_lastPosition);
+            if (frameDist < 40f)
+            {
+                m_distanceTraveledMeters += frameDist;
+            }
             m_lastPosition = transform.position;
 
             if (!m_engineRunning)
@@ -119,112 +133,157 @@ namespace TruckBrasil.Vehicle
             float brake = input != null ? input.Brake : 0f;
             float steeringInput = input != null ? input.Steering : 0f;
 
-            // Handle manual gear shifts
+            // Troca manual de marchas
             if (input != null && input.ShiftUpRequested)
             {
                 m_currentGear = Mathf.Clamp(m_currentGear + 1, -1, m_totalGears);
-                m_shiftCooldown = 0.8f;
+                m_shiftCooldown = 0.85f;
             }
             else if (input != null && input.ShiftDownRequested)
             {
                 m_currentGear = Mathf.Clamp(m_currentGear - 1, -1, m_totalGears);
-                m_shiftCooldown = 0.8f;
+                m_shiftCooldown = 0.85f;
             }
 
-            // Smooth automatic shifting for mobile accessibility (when in forward gears)
+            // Câmbio automático inteligente de 12 marchas (suave em subidas e cruzeiro na BR-101)
             if (m_shiftCooldown <= 0f && m_currentGear >= 1)
             {
-                if (m_currentRpm > 1850f && m_currentGear < m_totalGears && throttle > 0.2f)
+                if (m_currentRpm > 1820f && m_currentGear < m_totalGears && throttle > 0.15f)
                 {
                     m_currentGear++;
-                    m_shiftCooldown = 0.55f;
+                    m_shiftCooldown = 0.45f;
                 }
-                else if (m_currentRpm < 900f && m_currentGear > 1 && m_currentSpeedKmh < (m_currentGear - 1) * 9f)
+                else if (m_currentRpm < 950f && m_currentGear > 1 && m_currentSpeedKmh < (m_currentGear - 1) * 8.5f)
                 {
                     m_currentGear--;
-                    m_shiftCooldown = 0.55f;
+                    m_shiftCooldown = 0.45f;
                 }
             }
 
-            // Realistic diesel RPM calculation
+            // Cálculo realista de RPM diesel
             float absSpeed = Mathf.Abs(m_currentSpeedKmh);
-            float gearTopSpeed = m_currentGear <= 0 ? 18f : Mathf.Lerp(12f, m_maxSpeedKmh, (m_currentGear - 1f) / (m_totalGears - 1f));
+            float gearTopSpeed = m_currentGear <= 0 ? 20f : Mathf.Lerp(14f, m_maxSpeedKmh, (m_currentGear - 1f) / (m_totalGears - 1f));
             float speedRatioInGear = Mathf.Clamp01(absSpeed / Mathf.Max(gearTopSpeed, 1f));
-            float revBoost = throttle * 450f;
-            float targetRpm = m_idleRpm + (m_maxRpm - m_idleRpm) * Mathf.Clamp01(speedRatioInGear * 0.85f + throttle * 0.22f) + revBoost * 0.25f;
-            m_currentRpm = Mathf.Lerp(m_currentRpm, Mathf.Clamp(targetRpm, m_idleRpm, m_maxRpm), dt * 6f);
+            float targetRpm = m_idleRpm + (m_maxRpm - m_idleRpm) * Mathf.Clamp01(speedRatioInGear * 0.82f + throttle * 0.28f);
+            m_currentRpm = Mathf.Lerp(m_currentRpm, Mathf.Clamp(targetRpm, m_idleRpm, m_maxRpm), dt * 6.5f);
 
-            // Longitudinal propulsion (tuned realistic heavy diesel acceleration)
-            float gearRatio = (m_currentGear > 0 && m_currentGear < m_gearRatios.Length) ? m_gearRatios[m_currentGear] : 6f;
+            // Tração diesel 6x4 responsiva (arrancada firme mesmo com carreta 3 eixos carregada!)
+            m_isReversing = (m_currentGear < 0) || (brake > 0.1f && forwardSpeedMs < -0.2f);
             if (throttle > 0.01f && !m_parkingBrakeActive && m_fuelPercent > 0f)
             {
                 if (m_currentGear < 0)
                 {
-                    // Reverse gear
-                    if (forwardSpeedMs > -5f)
+                    if (forwardSpeedMs > -6.0f)
                     {
-                        m_rb.AddForce(-transform.forward * (throttle * 3.8f), ForceMode.Acceleration);
+                        m_rb.AddForce(-transform.forward * (throttle * 5.2f), ForceMode.Acceleration);
                     }
                 }
                 else if (m_currentGear > 0 && m_currentSpeedKmh < m_maxSpeedKmh)
                 {
-                    float torqueCurve = Mathf.Lerp(0.45f, 1.0f, Mathf.InverseLerp(m_idleRpm, 1500f, m_currentRpm));
-                    float accel = Mathf.Clamp((m_maxHorsepower / 14500f) * 145f * torqueCurve * Mathf.Pow(gearRatio / 5f, 0.35f), 2.8f, 7.2f);
+                    // Torque forte nas baixas velocidades para saída ágil, suavizando até 108 km/h
+                    float speedFactor = Mathf.Lerp(1.18f, 0.58f, Mathf.Clamp01(absSpeed / m_maxSpeedKmh));
+                    float accel = 7.4f * speedFactor;
                     m_rb.AddForce(transform.forward * (throttle * accel), ForceMode.Acceleration);
                 }
             }
 
-            // Service brake & reverse-on-hold at standstill
+            // Freio a ar firme e progressivo + ré automática ao segurar freio parado
             float effectiveBrake = m_parkingBrakeActive ? 1f : brake;
             if (effectiveBrake > 0.01f)
             {
-                if (forwardSpeedMs > 0.3f)
+                if (forwardSpeedMs > 0.35f)
                 {
-                    float decel = Mathf.Lerp(5f, 11f, Mathf.Clamp01(m_airPressureBar / 9.5f));
+                    float decel = Mathf.Lerp(8.5f, 14.5f, Mathf.Clamp01(m_airPressureBar / 9.5f));
                     m_rb.AddForce(-transform.forward * (effectiveBrake * decel), ForceMode.Acceleration);
-                    m_airPressureBar = Mathf.Max(3.5f, m_airPressureBar - dt * 0.12f * effectiveBrake);
+                    m_airPressureBar = Mathf.Max(4.0f, m_airPressureBar - dt * 0.08f * effectiveBrake);
                 }
-                else if (!m_parkingBrakeActive && throttle < 0.05f && forwardSpeedMs > -4.5f)
+                else if (!m_parkingBrakeActive && throttle < 0.05f && forwardSpeedMs > -5.5f)
                 {
-                    // Gentle reverse when pressing brake at a stop
-                    m_rb.AddForce(-transform.forward * (effectiveBrake * 2.8f), ForceMode.Acceleration);
+                    m_isReversing = true;
+                    m_rb.AddForce(-transform.forward * (effectiveBrake * 4.2f), ForceMode.Acceleration);
+                }
+                else
+                {
+                    m_rb.linearVelocity = new Vector3(0f, m_rb.linearVelocity.y, 0f);
                 }
             }
             else
             {
-                // Air compressor recharges pressure while engine runs
-                m_airPressureBar = Mathf.Min(9.5f, m_airPressureBar + dt * 0.18f);
+                m_airPressureBar = Mathf.Min(9.5f, m_airPressureBar + dt * 0.25f);
             }
 
-            // Lateral tire grip (eliminates icy sideways drifting)
+            // Aderência lateral firme no cavalo mecânico (zero derrapagem tipo gelo)
             Vector3 lateralVel = Vector3.Project(horizontalVel, transform.right);
-            m_rb.AddForce(-lateralVel * 8.5f, ForceMode.Acceleration);
+            m_rb.AddForce(-lateralVel * 11.0f, ForceMode.Acceleration);
 
-            // Aerodynamic & rolling resistance
-            if (horizontalVel.sqrMagnitude > 0.01f)
+            // Estabilização da Carreta 3 Eixos (acompanha suavemente as curvas sem dar "L" ou chicotear!)
+            StabilizeTrailer();
+
+            // Resistência aerodinâmica + freio motor suave ao soltar acelerador
+            if (horizontalVel.sqrMagnitude > 0.02f)
             {
-                Vector3 dragForce = -horizontalVel * (0.015f + horizontalVel.magnitude * m_aerodynamicDrag * 0.002f);
+                float coastDrag = throttle < 0.05f ? 0.045f : 0.014f;
+                Vector3 dragForce = -horizontalVel * (coastDrag + horizontalVel.magnitude * m_aerodynamicDrag * 0.0018f);
                 m_rb.AddForce(dragForce, ForceMode.Acceleration);
             }
 
-            // Realistic speed-dependent steering (only turns when moving)
-            if (absSpeed > 0.4f)
+            // Direção progressiva sensível à velocidade (precisão fina em alta velocidade na BR-101!)
+            if (absSpeed > 0.35f)
             {
                 float directionSign = forwardSpeedMs >= 0f ? 1f : -1f;
-                float lowSpeedRamp = Mathf.Clamp01(absSpeed / 10f);
-                float highSpeedDamp = Mathf.Lerp(1f, 0.38f, Mathf.Clamp01(absSpeed / m_maxSpeedKmh));
-                float yawRate = steeringInput * m_maxSteeringAngle * 1.45f * lowSpeedRamp * highSpeedDamp * directionSign;
+                // Curva exponencial suave: toques curtos fazem micro-ajustes precisos na faixa
+                float shapedSteer = Mathf.Sign(steeringInput) * Mathf.Pow(Mathf.Abs(steeringInput), 1.35f);
+                float lowSpeedRamp = Mathf.Clamp01(absSpeed / 8f);
+                float highSpeedDamp = Mathf.Lerp(1.0f, 0.28f, Mathf.Clamp01(absSpeed / m_maxSpeedKmh));
+                float yawRate = shapedSteer * m_maxSteeringAngle * 1.25f * lowSpeedRamp * highSpeedDamp * directionSign;
                 Quaternion deltaRotation = Quaternion.Euler(0f, yawRate * dt, 0f);
                 m_rb.MoveRotation(m_rb.rotation * deltaRotation);
             }
 
-            // Fuel consumption
+            // Contenção suave nas defensas da BR-101 (nunca cai fora da ponte ou da serra!)
+            ApplyRoadGuardrailContainment();
+
+            // Consumo realista de diesel
             if (throttle > 0f)
             {
-                m_fuelPercent = Mathf.Max(0f, m_fuelPercent - dt * 0.0015f * throttle);
+                m_fuelPercent = Mathf.Max(0f, m_fuelPercent - dt * 0.0012f * throttle);
             }
 
             UpdateVisuals(forwardSpeedMs, steeringInput, effectiveBrake > 0.1f, dt);
+        }
+
+        private void StabilizeTrailer()
+        {
+            if (m_trailerRb == null || m_trailerRb.isKinematic) return;
+            Vector3 tVel = new Vector3(m_trailerRb.linearVelocity.x, 0f, m_trailerRb.linearVelocity.z);
+            Vector3 tLateral = Vector3.Project(tVel, m_trailerRb.transform.right);
+            m_trailerRb.AddForce(-tLateral * 9.5f, ForceMode.Acceleration);
+        }
+
+        private void ApplyRoadGuardrailContainment()
+        {
+            if (m_streamer == null) return;
+            BR101Sample sample = m_streamer.CurrentSample;
+            Vector3 roadCenter = FloatingOriginShifter.Instance != null
+                ? FloatingOriginShifter.Instance.WorldToLocal(sample.WorldX, sample.WorldY, sample.WorldZ)
+                : new Vector3((float)sample.WorldX, (float)sample.WorldY, (float)sample.WorldZ);
+
+            Vector3 offset = m_rb.position - roadCenter;
+            float lateral = Vector3.Dot(offset, sample.Right);
+            const float maxLateral = 5.35f; // Dentro das defensas (pista tem 13m = ±6.5m)
+
+            if (Mathf.Abs(lateral) > maxLateral)
+            {
+                float excess = Mathf.Sign(lateral) * (Mathf.Abs(lateral) - maxLateral);
+                m_rb.position -= sample.Right * excess;
+
+                // Remove apenas a componente de velocidade indo contra a defensa
+                float latVel = Vector3.Dot(m_rb.linearVelocity, sample.Right);
+                if (latVel * Mathf.Sign(lateral) > 0f)
+                {
+                    m_rb.linearVelocity -= sample.Right * latVel;
+                }
+            }
         }
 
         private void UpdateVisuals(float forwardSpeedMs, float steeringInput, bool braking, float dt)
@@ -267,7 +326,6 @@ namespace TruckBrasil.Vehicle
 
             if (m_steeringWheelVisual != null)
             {
-                // Realistic multi-turn truck steering wheel animation
                 m_steeringWheelVisual.localRotation = Quaternion.Euler(26f, 0f, -steeringInput * 360f);
             }
 
