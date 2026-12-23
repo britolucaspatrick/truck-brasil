@@ -7,6 +7,7 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
+using TruckBrasil.Core;
 using TruckBrasil.Vehicle;
 using TruckBrasil.Camera;
 using TruckBrasil.Environment;
@@ -96,10 +97,13 @@ namespace TruckBrasil.Editor
             todSo.FindProperty("m_nightSkyboxMaterial").objectReferenceValue = skyNight;
             todSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // 2. BR-116 Serra Highway Procedural Environment
-            GameObject highwayObj = new GameObject("Highway_BR116");
-            HighwayProceduralRenderer highwayRenderer = highwayObj.AddComponent<HighwayProceduralRenderer>();
-            SerializedObject hwSo = new SerializedObject(highwayRenderer);
+            // 2. 100% BR-101 Continuous World (Floating Origin + 400m Chunk Streamer + Freight Manager + AI Traffic)
+            GameObject originObj = new GameObject("FloatingOriginShifter");
+            originObj.AddComponent<FloatingOriginShifter>();
+
+            GameObject streamerObj = new GameObject("BR101_ChunkStreamer");
+            BR101ChunkStreamer chunkStreamer = streamerObj.AddComponent<BR101ChunkStreamer>();
+            SerializedObject hwSo = new SerializedObject(chunkStreamer);
             hwSo.FindProperty("m_asphaltMaterial").objectReferenceValue = matAsphalt;
             hwSo.FindProperty("m_grassMaterial").objectReferenceValue = matGrass;
             hwSo.FindProperty("m_yellowLineMaterial").objectReferenceValue = matYellowLine;
@@ -111,7 +115,10 @@ namespace TruckBrasil.Editor
             hwSo.FindProperty("m_signGreenMaterial").objectReferenceValue = matSignGreen;
             hwSo.ApplyModifiedPropertiesWithoutUndo();
 
-            // 2b. Procedural Brazilian Highway AI Traffic
+            GameObject freightObj = new GameObject("BR101_FreightManager");
+            BR101FreightManager freightManager = freightObj.AddComponent<BR101FreightManager>();
+
+            // 2b. Procedural Brazilian Highway AI Traffic (streams along 100% of BR-101)
             GameObject trafficObj = new GameObject("Highway_AI_Traffic");
             HighwayTrafficManager trafficMgr = trafficObj.AddComponent<HighwayTrafficManager>();
             SerializedObject trSo = new SerializedObject(trafficMgr);
@@ -120,10 +127,6 @@ namespace TruckBrasil.Editor
             trSo.FindProperty("m_headlightMaterial").objectReferenceValue = matHeadlight;
             trSo.FindProperty("m_taillightMaterial").objectReferenceValue = matBrakeLight;
             trSo.ApplyModifiedPropertiesWithoutUndo();
-
-            // 2c. Offline 60 FPS Brazilian Route Manager (BR-116 Serra das Araras, Ponte Rio-Niterói, Imigrantes)
-            GameObject routeMgrObj = new GameObject("BrazilRouteManager");
-            BrazilRouteManager routeManager = routeMgrObj.AddComponent<BrazilRouteManager>();
 
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck
             GameObject truckObj = new GameObject("Truck_Cabover_6x4");
@@ -379,14 +382,14 @@ namespace TruckBrasil.Editor
             minimapCamObj.transform.position = new Vector3(0f, 260f, 0f);
             minimapCamObj.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
 
-            // 5. Modern Dark-Glass Mobile Automotive HUD Canvas + Minimap
-            BuildModernHud(truckController, camController, timeManager, routeManager, minimapCam);
+            // 5. Modern Dark-Glass Mobile Automotive HUD Canvas + 12-State BR-101 GPS Minimap
+            BuildModernHud(truckController, camController, timeManager, chunkStreamer, freightManager, minimapCam);
 
             EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainScene.unity");
             Debug.Log("[TruckBrasil] Realistic MainScene rebuilt with detailed 6x4 truck, PBR BR-116 Serra highway, HDRI skyboxes, and modern mobile HUD!");
         }
 
-        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BrazilRouteManager routeMgr, UnityEngine.Camera minimapCam)
+        private static void BuildModernHud(TruckVehicleController truck, TruckCameraController camCtrl, TimeOfDayManager todMgr, BR101ChunkStreamer chunkStreamer, BR101FreightManager freightMgr, UnityEngine.Camera minimapCam)
         {
             GameObject canvasObj = new GameObject("TruckDashboard_Canvas");
             Canvas canvas = canvasObj.AddComponent<Canvas>();
@@ -403,12 +406,14 @@ namespace TruckBrasil.Editor
             Color accentCyan = new Color(0.16f, 0.80f, 0.96f, 1f);
             Color accentAmber = new Color(0.96f, 0.72f, 0.16f, 1f);
 
-            // --- TOP-LEFT ROUTE BADGE ---
+            // --- TOP-LEFT ROUTE & FREIGHT BADGE ---
             GameObject routePill = CreatePanel(canvasObj.transform, "RouteBadge", glassDark,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -24f), new Vector2(540f, 58f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -24f), new Vector2(640f, 76f));
             CreateAccentBar(routePill.transform, accentAmber, true);
-            Text distanceText = CreateUiText(routePill.transform, "DistanceText", "BR-116 SERRA DO MAR  |  KM 0.0",
-                22, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft, Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-16f, 0f));
+            Text distanceText = CreateUiText(routePill.transform, "DistanceText", "BR-101 KM 0  |  RN - TOUROS (MARCO ZERO)",
+                20, FontStyle.Bold, Color.white, TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(18f, 6f), new Vector2(-14f, -10f));
+            Text freightText = CreateUiText(routePill.transform, "FreightText", "R$ 2.500  |  CARGA DE CAFE -> NATAL (RN) (85 KM)",
+                15, FontStyle.Bold, accentCyan, TextAnchor.LowerLeft, Vector2.zero, Vector2.one, new Vector2(18f, 8f), new Vector2(-14f, -6f));
 
             // --- TOP-RIGHT ACTION PILLS ---
             Button camBtn = CreatePillButton(canvasObj.transform, "CameraButton", "CAM: PERSEGUICAO", glassPill,
@@ -419,7 +424,7 @@ namespace TruckBrasil.Editor
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-493f, -24f), new Vector2(210f, 58f), out Text steerLbl);
             Button audioBtn = CreatePillButton(canvasObj.transform, "AudioButton", "SOM: ON", glassPill,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-718f, -24f), new Vector2(150f, 58f), out Text audioLbl);
-            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "ROTA", glassPill,
+            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "UF: RN", glassPill,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-883f, -24f), new Vector2(135f, 58f), out Text routeLbl);
 
             // --- BOTTOM-CENTER DIGITAL INSTRUMENT CLUSTER ---
@@ -489,9 +494,9 @@ namespace TruckBrasil.Editor
                 new Color(0.08f, 0.36f, 0.22f, 0.88f), new Color(0.14f, 0.72f, 0.40f, 0.98f),
                 new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-36f, 36f), new Vector2(160f, 215f), 24);
 
-            // --- MINIMAP WIDGET (directly below the current route label) ---
+            // --- MINIMAP WIDGET (directly below the current route & freight badge) ---
             GameObject minimapFrame = CreatePanel(canvasObj.transform, "MinimapWidget", glassDark,
-                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -92f), new Vector2(280f, 224f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(28f, -110f), new Vector2(280f, 224f));
             CreateAccentBar(minimapFrame.transform, accentCyan, true);
             Button minimapBtn = minimapFrame.AddComponent<Button>();
 
@@ -517,7 +522,7 @@ namespace TruckBrasil.Editor
                 Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
 
             GameObject expandedMapContainer = CreatePanel(expandedOverlay.transform, "ExpandedMapFrame", new Color(0.06f, 0.10f, 0.15f, 1f),
-                new Vector2(0.03f, 0.13f), new Vector2(0.97f, 0.87f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                new Vector2(0.03f, 0.21f), new Vector2(0.97f, 0.87f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             CreateAccentBar(expandedMapContainer.transform, accentCyan, true);
 
             GameObject expandedRawObj = new GameObject("ExpandedMapRawImage");
@@ -536,13 +541,35 @@ namespace TruckBrasil.Editor
             GameObject expTopBar = CreatePanel(expandedOverlay.transform, "ExpandedTopBar", glassDark,
                 new Vector2(0.03f, 0.89f), new Vector2(0.97f, 0.97f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
             CreateAccentBar(expTopBar.transform, accentAmber, true);
-            Text expandedTitleText = CreateUiText(expTopBar.transform, "ExpandedTitle", "MAPA DETALHADO  |  PONTE RIO-NITEROI BR-101 (RJ)", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-430f, 0f));
+            Text expandedTitleText = CreateUiText(expTopBar.transform, "ExpandedTitle", "BR-101 COMPLETA (4.650 KM)  |  RN - TOUROS", 24, FontStyle.Bold, Color.white, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(24f, 0f), new Vector2(-180f, 0f));
 
-            Button expNextRouteBtn = CreatePillButton(expTopBar.transform, "ExpandedNextRouteBtn", "TROCAR ROTA", new Color(0.12f, 0.34f, 0.56f, 0.96f),
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-176f, 0f), new Vector2(220f, 54f), out _);
             Button closeExpandedBtn = CreatePillButton(expTopBar.transform, "CloseExpandedMapBtn", "FECHAR (X)", new Color(0.62f, 0.14f, 0.16f, 0.96f),
                 new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), new Vector2(146f, 54f), out _);
+
+            // 12-State Direct Teleport Bar along BR-101 (RN -> RS)
+            GameObject statesBar = CreatePanel(expandedOverlay.transform, "StatesJumpBar", glassDark,
+                new Vector2(0.03f, 0.125f), new Vector2(0.97f, 0.195f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+            string[] stateCodes = { "RN", "PB", "PE", "AL", "SE", "BA", "ES", "RJ", "SP", "PR", "SC", "RS" };
+            Object[] stateBtns = new Object[stateCodes.Length];
+            float stepAnchor = 1f / stateCodes.Length;
+            for (int i = 0; i < stateCodes.Length; i++)
+            {
+                GameObject sBtnObj = new GameObject($"Jump_{stateCodes[i]}");
+                sBtnObj.transform.SetParent(statesBar.transform, false);
+                Image sImg = sBtnObj.AddComponent<Image>();
+                sImg.color = (i < 6) ? new Color(0.52f, 0.34f, 0.12f, 0.92f)
+                           : (i < 9) ? new Color(0.10f, 0.36f, 0.56f, 0.92f)
+                                     : new Color(0.10f, 0.42f, 0.24f, 0.92f);
+                Button sBtn = sBtnObj.AddComponent<Button>();
+                RectTransform sRt = sBtnObj.GetComponent<RectTransform>();
+                sRt.anchorMin = new Vector2(i * stepAnchor, 0f);
+                sRt.anchorMax = new Vector2((i + 1) * stepAnchor, 1f);
+                sRt.offsetMin = new Vector2(4f, 6f);
+                sRt.offsetMax = new Vector2(-4f, -6f);
+                CreateUiText(sBtnObj.transform, "Label", stateCodes[i], 20, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                stateBtns[i] = sBtn;
+            }
 
             // Zoom +/- buttons on right side of expanded map
             Button zoomInBtn = CreatePillButton(expandedMapContainer.transform, "MapZoomInBtn", "+", glassDark,
@@ -565,7 +592,8 @@ namespace TruckBrasil.Editor
             mmSo.FindProperty("m_minimapCamera").objectReferenceValue = minimapCam;
             mmSo.FindProperty("m_truckTarget").objectReferenceValue = truck.transform;
             mmSo.FindProperty("m_truckController").objectReferenceValue = truck;
-            mmSo.FindProperty("m_routeManager").objectReferenceValue = routeMgr;
+            mmSo.FindProperty("m_chunkStreamer").objectReferenceValue = chunkStreamer;
+            mmSo.FindProperty("m_freightManager").objectReferenceValue = freightMgr;
             mmSo.FindProperty("m_minimapRawImage").objectReferenceValue = minimapRawImg;
             mmSo.FindProperty("m_minimapExpandButton").objectReferenceValue = minimapBtn;
             mmSo.FindProperty("m_minimapPlayerArrow").objectReferenceValue = minimapArrowRt;
@@ -579,7 +607,7 @@ namespace TruckBrasil.Editor
             mmSo.FindProperty("m_closeExpandedButton").objectReferenceValue = closeExpandedBtn;
             mmSo.FindProperty("m_zoomInButton").objectReferenceValue = zoomInBtn;
             mmSo.FindProperty("m_zoomOutButton").objectReferenceValue = zoomOutBtn;
-            mmSo.FindProperty("m_expandedNextRouteButton").objectReferenceValue = expNextRouteBtn;
+            SetObjectArray(mmSo.FindProperty("m_stateJumpButtons"), stateBtns);
             mmSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Wire every reference in TruckHudController
@@ -587,11 +615,13 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_truckController").objectReferenceValue = truck;
             hudSo.FindProperty("m_cameraController").objectReferenceValue = camCtrl;
             hudSo.FindProperty("m_timeOfDayManager").objectReferenceValue = todMgr;
-            hudSo.FindProperty("m_routeManager").objectReferenceValue = routeMgr;
+            hudSo.FindProperty("m_chunkStreamer").objectReferenceValue = chunkStreamer;
+            hudSo.FindProperty("m_freightManager").objectReferenceValue = freightMgr;
             hudSo.FindProperty("m_speedText").objectReferenceValue = speedText;
             hudSo.FindProperty("m_rpmText").objectReferenceValue = rpmText;
             hudSo.FindProperty("m_gearText").objectReferenceValue = gearText;
             hudSo.FindProperty("m_distanceText").objectReferenceValue = distanceText;
+            hudSo.FindProperty("m_freightText").objectReferenceValue = freightText;
             hudSo.FindProperty("m_fuelText").objectReferenceValue = fuelText;
             hudSo.FindProperty("m_airText").objectReferenceValue = airText;
             hudSo.FindProperty("m_rpmBarFill").objectReferenceValue = rpmFillRt;

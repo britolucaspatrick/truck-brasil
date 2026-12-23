@@ -14,13 +14,15 @@ namespace TruckBrasil.UI
         [SerializeField] private TruckVehicleController m_truckController;
         [SerializeField] private TruckCameraController m_cameraController;
         [SerializeField] private TimeOfDayManager m_timeOfDayManager;
-        [SerializeField] private BrazilRouteManager m_routeManager;
+        [SerializeField] private BR101ChunkStreamer m_chunkStreamer;
+        [SerializeField] private BR101FreightManager m_freightManager;
 
         [Header("Telemetry UI")]
         [SerializeField] private Text m_speedText;
         [SerializeField] private Text m_rpmText;
         [SerializeField] private Text m_gearText;
         [SerializeField] private Text m_distanceText;
+        [SerializeField] private Text m_freightText;
         [SerializeField] private Text m_fuelText;
         [SerializeField] private Text m_airText;
         [SerializeField] private RectTransform m_rpmBarFill;
@@ -53,7 +55,8 @@ namespace TruckBrasil.UI
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
             if (m_cameraController == null) m_cameraController = FindFirstObjectByType<TruckCameraController>();
             if (m_timeOfDayManager == null) m_timeOfDayManager = FindFirstObjectByType<TimeOfDayManager>();
-            if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
+            if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
+            if (m_freightManager == null) m_freightManager = FindFirstObjectByType<BR101FreightManager>();
 
             if (m_cameraButton != null)
             {
@@ -101,10 +104,11 @@ namespace TruckBrasil.UI
             {
                 m_routeButton.onClick.AddListener(() =>
                 {
-                    if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
-                    if (m_routeManager != null)
+                    if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
+                    if (m_chunkStreamer != null)
                     {
-                        m_routeManager.NextRoute();
+                        m_chunkStreamer.NextState();
+                        if (m_freightManager != null) m_freightManager.AssignNextContract();
                         RefreshButtonLabels();
                     }
                 });
@@ -155,7 +159,15 @@ namespace TruckBrasil.UI
 
             if (m_routeButtonLabel != null)
             {
-                m_routeButtonLabel.text = "ROTA";
+                if (m_chunkStreamer != null)
+                {
+                    var st = BR101Data.GetStateAtKm(m_chunkStreamer.CurrentRealKm);
+                    m_routeButtonLabel.text = $"UF: {st.state}";
+                }
+                else
+                {
+                    m_routeButtonLabel.text = "UF: RN";
+                }
             }
         }
 
@@ -178,27 +190,26 @@ namespace TruckBrasil.UI
 
             TruckTelemetry tel = m_truckController.Telemetry;
 
-            if (m_speedText != null)
+            if (m_speedText != null) m_speedText.text = tel.DisplaySpeedKmh.ToString("000");
+            if (m_rpmText != null) m_rpmText.text = $"{Mathf.RoundToInt(tel.Rpm)} RPM";
+            if (m_gearText != null) m_gearText.text = tel.GearLabel;
+
+            if (m_distanceText != null && m_chunkStreamer != null)
             {
-                m_speedText.text = tel.DisplaySpeedKmh.ToString("000");
+                double km = m_chunkStreamer.CurrentRealKm;
+                var city = BR101Data.GetNearestCity(km);
+                m_distanceText.text = $"BR-101 KM {km:0}  |  {city.state} - {city.name.ToUpperInvariant()}";
+
+                if (m_routeButtonLabel != null)
+                {
+                    var st = BR101Data.GetStateAtKm(km);
+                    m_routeButtonLabel.text = $"UF: {st.state}";
+                }
             }
 
-            if (m_rpmText != null)
+            if (m_freightText != null && m_freightManager != null)
             {
-                m_rpmText.text = $"{Mathf.RoundToInt(tel.Rpm)} RPM";
-            }
-
-            if (m_gearText != null)
-            {
-                m_gearText.text = tel.GearLabel;
-            }
-
-            if (m_distanceText != null)
-            {
-                string routeName = m_routeManager != null
-                    ? m_routeManager.ActiveDisplayName
-                    : HighwaySpline.ActiveRoute.GetDisplayName();
-                m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
+                m_freightText.text = m_freightManager.ActiveBannerText;
             }
 
             if (m_rpmBarFill != null)
@@ -207,32 +218,16 @@ namespace TruckBrasil.UI
                 m_rpmBarFill.anchorMax = new Vector2(Mathf.Clamp01(norm), 1f);
                 if (m_rpmBarImage != null)
                 {
-                    if (norm > 0.82f)
-                        m_rpmBarImage.color = new Color(0.95f, 0.25f, 0.22f, 1f);
-                    else if (norm > 0.62f)
-                        m_rpmBarImage.color = new Color(0.98f, 0.68f, 0.16f, 1f);
-                    else
-                        m_rpmBarImage.color = new Color(0.16f, 0.80f, 0.96f, 1f);
+                    if (norm > 0.82f) m_rpmBarImage.color = new Color(0.95f, 0.25f, 0.22f, 1f);
+                    else if (norm > 0.62f) m_rpmBarImage.color = new Color(0.98f, 0.68f, 0.16f, 1f);
+                    else m_rpmBarImage.color = new Color(0.16f, 0.80f, 0.96f, 1f);
                 }
             }
 
-            if (m_fuelBarFill != null)
-            {
-                m_fuelBarFill.anchorMax = new Vector2(Mathf.Clamp01(tel.FuelPercent / 100f), 1f);
-            }
-            if (m_fuelText != null)
-            {
-                m_fuelText.text = $"DIESEL {Mathf.RoundToInt(tel.FuelPercent)}%";
-            }
-
-            if (m_airBarFill != null)
-            {
-                m_airBarFill.anchorMax = new Vector2(Mathf.Clamp01(tel.AirPressureBar / 10f), 1f);
-            }
-            if (m_airText != null)
-            {
-                m_airText.text = $"AR {tel.AirPressureBar:0.0} BAR";
-            }
+            if (m_fuelBarFill != null) m_fuelBarFill.anchorMax = new Vector2(Mathf.Clamp01(tel.FuelPercent / 100f), 1f);
+            if (m_fuelText != null) m_fuelText.text = $"DIESEL {Mathf.RoundToInt(tel.FuelPercent)}%";
+            if (m_airBarFill != null) m_airBarFill.anchorMax = new Vector2(Mathf.Clamp01(tel.AirPressureBar / 10f), 1f);
+            if (m_airText != null) m_airText.text = $"AR {tel.AirPressureBar:0.0} BAR";
         }
     }
 }

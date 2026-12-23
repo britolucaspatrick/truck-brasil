@@ -47,6 +47,12 @@ namespace TruckBrasil.Vehicle
         public float DistanceKm => m_distanceTraveledMeters * 0.001f;
         public float NormalizedSpeed => Mathf.Clamp01(Mathf.Abs(m_currentSpeedKmh) / Mathf.Max(m_maxSpeedKmh, 1f));
 
+        public void RefuelFull()
+        {
+            m_fuelPercent = 100f;
+            m_airPressureBar = 9.5f;
+        }
+
         public TruckTelemetry Telemetry => new TruckTelemetry
         {
             SpeedKmh = m_currentSpeedKmh,

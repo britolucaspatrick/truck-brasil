@@ -7,8 +7,8 @@ using TruckBrasil.Environment;
 namespace TruckBrasil.UI
 {
     /// <summary>
-    /// Controla o Minimapa GPS em tempo real (visão aérea ortográfica da rodovia brasileira)
-    /// e o Mapa Expandido em tela cheia com zoom (+/-), bússola, telemetria e troca instantânea de rota.
+    /// Minimapa GPS ao vivo + Mapa Expandido de 100% da BR-101 com seletor direto para todos os 12 estados (RN -> RS),
+    /// zoom (+/-), bússola, coordenadas GPS reais e telemetria completa.
     /// </summary>
     public class TruckMinimapController : MonoBehaviour
     {
@@ -16,7 +16,8 @@ namespace TruckBrasil.UI
         [SerializeField] private UnityEngine.Camera m_minimapCamera;
         [SerializeField] private Transform m_truckTarget;
         [SerializeField] private TruckVehicleController m_truckController;
-        [SerializeField] private BrazilRouteManager m_routeManager;
+        [SerializeField] private BR101ChunkStreamer m_chunkStreamer;
+        [SerializeField] private BR101FreightManager m_freightManager;
 
         [Header("Minimap Widget UI")]
         [SerializeField] private RawImage m_minimapRawImage;
@@ -34,7 +35,7 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_closeExpandedButton;
         [SerializeField] private Button m_zoomInButton;
         [SerializeField] private Button m_zoomOutButton;
-        [SerializeField] private Button m_expandedNextRouteButton;
+        [SerializeField] private Button[] m_stateJumpButtons;
 
         [Header("Camera Zoom Settings")]
         [SerializeField] private float m_minimapOrthoSize = 95f;
@@ -69,41 +70,36 @@ namespace TruckBrasil.UI
         {
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
             if (m_truckTarget == null && m_truckController != null) m_truckTarget = m_truckController.transform;
-            if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
+            if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
+            if (m_freightManager == null) m_freightManager = FindFirstObjectByType<BR101FreightManager>();
 
-            if (m_minimapExpandButton != null)
+            if (m_minimapExpandButton != null) m_minimapExpandButton.onClick.AddListener(OpenExpandedMap);
+            if (m_closeExpandedButton != null) m_closeExpandedButton.onClick.AddListener(CloseExpandedMap);
+            if (m_zoomInButton != null) m_zoomInButton.onClick.AddListener(() => AdjustExpandedZoom(0.72f));
+            if (m_zoomOutButton != null) m_zoomOutButton.onClick.AddListener(() => AdjustExpandedZoom(1.38f));
+
+            if (m_stateJumpButtons != null)
             {
-                m_minimapExpandButton.onClick.AddListener(OpenExpandedMap);
-            }
-            if (m_closeExpandedButton != null)
-            {
-                m_closeExpandedButton.onClick.AddListener(CloseExpandedMap);
-            }
-            if (m_zoomInButton != null)
-            {
-                m_zoomInButton.onClick.AddListener(() => AdjustExpandedZoom(0.72f));
-            }
-            if (m_zoomOutButton != null)
-            {
-                m_zoomOutButton.onClick.AddListener(() => AdjustExpandedZoom(1.38f));
-            }
-            if (m_expandedNextRouteButton != null)
-            {
-                m_expandedNextRouteButton.onClick.AddListener(() =>
+                for (int i = 0; i < m_stateJumpButtons.Length; i++)
                 {
-                    if (m_routeManager == null) m_routeManager = FindFirstObjectByType<BrazilRouteManager>();
-                    if (m_routeManager != null)
+                    int stateIdx = i;
+                    if (m_stateJumpButtons[i] != null)
                     {
-                        m_routeManager.NextRoute();
-                        CloseExpandedMap();
+                        m_stateJumpButtons[i].onClick.AddListener(() =>
+                        {
+                            if (m_chunkStreamer == null) m_chunkStreamer = FindFirstObjectByType<BR101ChunkStreamer>();
+                            if (m_chunkStreamer != null)
+                            {
+                                m_chunkStreamer.TeleportToStateIndex(stateIdx);
+                                if (m_freightManager != null) m_freightManager.AssignNextContract();
+                            }
+                            CloseExpandedMap();
+                        });
                     }
-                });
+                }
             }
 
-            if (m_expandedMapOverlay != null)
-            {
-                m_expandedMapOverlay.SetActive(false);
-            }
+            if (m_expandedMapOverlay != null) m_expandedMapOverlay.SetActive(false);
         }
 
         private void OnDestroy()
@@ -150,46 +146,43 @@ namespace TruckBrasil.UI
             {
                 m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 320f, truckPos.z);
                 m_minimapCamera.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                if (m_expandedPlayerArrow != null)
-                {
-                    m_expandedPlayerArrow.localRotation = Quaternion.Euler(0f, 0f, -yaw);
-                }
+                if (m_expandedPlayerArrow != null) m_expandedPlayerArrow.localRotation = Quaternion.Euler(0f, 0f, -yaw);
                 UpdateExpandedTelemetry(yaw, truckPos.y);
             }
             else
             {
                 m_minimapCamera.transform.position = new Vector3(truckPos.x, truckPos.y + 220f, truckPos.z);
                 m_minimapCamera.transform.rotation = Quaternion.Euler(90f, yaw, 0f);
-                if (m_minimapPlayerArrow != null)
-                {
-                    m_minimapPlayerArrow.localRotation = Quaternion.identity;
-                }
+                if (m_minimapPlayerArrow != null) m_minimapPlayerArrow.localRotation = Quaternion.identity;
             }
 
             if (m_minimapCompassText != null)
             {
-                m_minimapCompassText.text = $"GPS  {GetCardinalDirection(yaw)}  ({Mathf.RoundToInt(yaw):000}°)";
+                double km = m_chunkStreamer != null ? m_chunkStreamer.CurrentRealKm : 0.0;
+                m_minimapCompassText.text = $"BR-101 KM {km:0}  |  {GetCardinalDirection(yaw)}";
             }
         }
 
         private void UpdateExpandedTelemetry(float yaw, float unityY)
         {
-            BrazilRouteId route = m_routeManager != null ? m_routeManager.ActiveRoute : HighwaySpline.ActiveRoute;
+            BR101Sample sample = m_chunkStreamer != null ? m_chunkStreamer.CurrentSample : BR101Data.SampleAt(0);
+            BR101CityEntry city = BR101Data.GetNearestCity(sample.RealKm);
 
             if (m_expandedTitleText != null)
             {
-                m_expandedTitleText.text = $"MAPA DETALHADO  |  {route.GetDisplayName()}";
+                m_expandedTitleText.text = $"BR-101 COMPLETA (4.650 KM)  |  KM {sample.RealKm:0}  -  {city.name.ToUpperInvariant()} ({city.state})";
             }
 
             if (m_expandedCoordsText != null)
             {
-                m_expandedCoordsText.text = $"GPS: {route.GetShortCoords()}   |   ALT: {Mathf.Max(0f, unityY):F0}m   |   RUMO: {GetCardinalDirection(yaw)} ({Mathf.RoundToInt(yaw)}°)   |   ZOOM: {Mathf.RoundToInt(m_expandedOrthoSize * 2f)}m";
+                m_expandedCoordsText.text = $"GPS: {sample.Lat:F4}, {sample.Lon:F4}   |   BIOMA: {sample.Biome.ToString().ToUpperInvariant()}   |   RUMO: {GetCardinalDirection(yaw)} ({Mathf.RoundToInt(yaw)}°)   |   ZOOM: {Mathf.RoundToInt(m_expandedOrthoSize * 2f)}m";
             }
 
             if (m_expandedStatsText != null && m_truckController != null)
             {
                 var tel = m_truckController.Telemetry;
-                m_expandedStatsText.text = $"VEL: {tel.DisplaySpeedKmh} km/h   |   MARCHA: {tel.GearLabel}   |   PERCORRIDO: {m_truckController.DistanceKm:0.0} km   |   DIESEL: {Mathf.RoundToInt(tel.FuelPercent)}%";
+                int saldo = m_freightManager != null ? m_freightManager.BalanceReais : 0;
+                m_expandedStatsText.text = $"VEL: {tel.DisplaySpeedKmh} km/h   |   MARCHA: {tel.GearLabel}   |   DIESEL: {Mathf.RoundToInt(tel.FuelPercent)}%   |   SALDO: R$ {saldo:N0}";
             }
         }
 
