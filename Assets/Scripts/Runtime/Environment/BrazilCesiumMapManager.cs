@@ -34,7 +34,8 @@ namespace TruckBrasil.Environment
 
     /// <summary>
     /// Gerencia o carregamento em tela cheia dos mapas 3D reais do Brasil (Cesium for Unity)
-    /// e só posiciona o caminhão + carreta quando o terreno 3D real estiver confirmado via Raycast.
+    /// e aplica estabilizacao continua de solo (Ground Clamping) para que o caminhao e a carreta
+    /// NUNCA caiam no vazio durante trocas de LOD dos tiles 3D do Google Maps.
     /// </summary>
     public class BrazilCesiumMapManager : MonoBehaviour
     {
@@ -44,9 +45,8 @@ namespace TruckBrasil.Environment
         private bool m_isLoadingTiles;
         private float m_loadingProgress;
         private string m_loadingStatus = string.Empty;
-        private Vector3 m_lastSafeLandingPos = new Vector3(0f, 1f, 0f);
-        private Quaternion m_lastSafeLandingRot = Quaternion.identity;
-        private float m_lastSafetyResetTime = -10f;
+        private bool m_cesiumGroundClampActive;
+        private float m_lastValidGroundY;
 
         private TruckVehicleController m_truck;
         private Rigidbody m_truckRb;
@@ -65,7 +65,7 @@ namespace TruckBrasil.Environment
                 DisplayName = "PONTE RIO-NITEROI BR-101 (RJ)",
                 Latitude = -22.8712,
                 Longitude = -43.1538,
-                HeightMeters = 65.0,
+                HeightMeters = 45.0,
                 HeadingDegrees = 86f,
                 UseCesium3D = true
             },
@@ -146,7 +146,7 @@ namespace TruckBrasil.Environment
                 DisplayName = "PONTE RIO-NITEROI BR-101 (RJ)",
                 Latitude = -22.8712,
                 Longitude = -43.1538,
-                HeightMeters = 65.0,
+                HeightMeters = 45.0,
                 HeadingDegrees = 86f,
                 UseCesium3D = true
             }
@@ -158,16 +158,43 @@ namespace TruckBrasil.Environment
             ApplyPreset(m_activePreset);
         }
 
-        private void Update()
+        private void FixedUpdate()
         {
-            // Rede de segurança anti-queda (com cooldown de 6s para NUNCA entrar em loop de recarga)
-            if (!m_isLoadingTiles && m_truck != null && Time.time - m_lastSafetyResetTime > 6f)
+            // Estabilizacao continua no modo Cesium 3D: mantem caminhao e carreta firmes na rua real
+            // mesmo quando o Cesium troca tiles de LOD embaixo dos pneus (impede queda no infinito!).
+            if (!m_cesiumGroundClampActive || m_isLoadingTiles || m_truckRb == null || m_truckRb.isKinematic)
             {
-                if (m_truck.transform.position.y < m_lastSafeLandingPos.y - 120f)
-                {
-                    m_lastSafetyResetTime = Time.time;
-                    PlaceVehiclePair(m_lastSafeLandingPos + Vector3.up * 0.6f, m_lastSafeLandingRot, false);
-                }
+                return;
+            }
+
+            ClampVehicleToRealRoad(m_truckRb, 0.08f, true);
+            if (m_trailerRb != null && !m_trailerRb.isKinematic)
+            {
+                ClampVehicleToRealRoad(m_trailerRb, 0.08f, false);
+            }
+        }
+
+        private void ClampVehicleToRealRoad(Rigidbody body, float heightOffset, bool updateLastGround)
+        {
+            Vector3 pos = body.position;
+            if (TrySampleGroundAt(pos.x, pos.z, pos.y + 18f, 80f, out float groundY))
+            {
+                if (updateLastGround) m_lastValidGroundY = groundY;
+                float targetY = groundY + heightOffset;
+                float newY = Mathf.Lerp(pos.y, targetY, Time.fixedDeltaTime * 14f);
+                body.MovePosition(new Vector3(pos.x, newY, pos.z));
+            }
+            else
+            {
+                // Tile em troca de LOD: segura a altura atual em vez de despencar no vazio!
+                float safeY = Mathf.Max(pos.y, m_lastValidGroundY + heightOffset);
+                body.MovePosition(new Vector3(pos.x, safeY, pos.z));
+            }
+
+            Vector3 vel = body.linearVelocity;
+            if (Mathf.Abs(vel.y) > 0.01f)
+            {
+                body.linearVelocity = new Vector3(vel.x, 0f, vel.z);
             }
         }
 
@@ -202,7 +229,11 @@ namespace TruckBrasil.Environment
                 m_landingCoroutine = null;
             }
 
+            m_cesiumGroundClampActive = false;
             ToggleProceduralWorld(!loc.UseCesium3D);
+
+            // Neblina bem mais suave no modo Cesium 3D para enxergar as cidades e serras reais ao longe
+            RenderSettings.fogDensity = loc.UseCesium3D ? 0.00045f : 0.0028f;
 
 #if HAS_CESIUM_UNITY
             CesiumGeoreference georef = GetComponent<CesiumGeoreference>();
@@ -233,9 +264,8 @@ namespace TruckBrasil.Environment
                 m_isLoadingTiles = false;
                 m_loadingProgress = 1f;
                 m_loadingStatus = string.Empty;
-                m_lastSafeLandingPos = new Vector3(2.8f, 0.25f, 0f);
-                m_lastSafeLandingRot = Quaternion.identity;
-                PlaceVehiclePair(m_lastSafeLandingPos, m_lastSafeLandingRot, false);
+                SetVehiclesGravity(true);
+                PlaceVehiclePair(new Vector3(2.8f, 0.25f, 0f), Quaternion.identity, false);
             }
         }
 
@@ -246,8 +276,8 @@ namespace TruckBrasil.Environment
             m_loadingStatus = "Conectando ao Cesium 3D / Google Maps...";
 
             Quaternion targetRot = Quaternion.Euler(0f, loc.HeadingDegrees, 0f);
-            // Mantém caminhão e carreta travados em posição neutra enquanto o mapa carrega sob a tela de loading
-            PlaceVehiclePair(new Vector3(0f, 25f, 0f), targetRot, true);
+            SetVehiclesGravity(false);
+            PlaceVehiclePair(new Vector3(0f, 15f, 0f), targetRot, true);
 
 #if HAS_CESIUM_UNITY
             CesiumGeoreference georef = GetComponent<CesiumGeoreference>();
@@ -255,8 +285,7 @@ namespace TruckBrasil.Environment
             Cesium3DTileset tileset = georef != null ? georef.GetComponentInChildren<Cesium3DTileset>(true) : null;
 #endif
 
-            // Pequena pausa para o Cesium invalidar os tiles da rota anterior
-            yield return new WaitForSeconds(0.65f);
+            yield return new WaitForSeconds(0.8f);
 
             float timeout = 18f;
             float elapsed = 0f;
@@ -272,7 +301,6 @@ namespace TruckBrasil.Environment
                     tilePct = Mathf.Clamp01(tileset.ComputeLoadProgress() / 100f);
                 }
 #endif
-                // Procura chão sólido real com varredura em espiral de +800m até -1200m
                 if (TryFindRealRoadPointSpiral(out Vector3 candidate))
                 {
                     confirmedGround = candidate;
@@ -287,9 +315,8 @@ namespace TruckBrasil.Environment
 
                 if (groundFound)
                 {
-                    m_loadingStatus = $"Rodovia 3D encontrada! Finalizando malha ({Mathf.RoundToInt(m_loadingProgress * 100f)}%)...";
-                    // Aguarda os tiles vizinhos estabilizarem após encontrar o solo
-                    if (elapsed >= 2.0f && (tilePct >= 0.85f || elapsed >= 4.5f))
+                    m_loadingStatus = $"Rodovia 3D encontrada! Carregando detalhes ({Mathf.RoundToInt(m_loadingProgress * 100f)}%)...";
+                    if (elapsed >= 2.5f && (tilePct >= 0.92f || elapsed >= 5.5f))
                     {
                         break;
                     }
@@ -307,31 +334,55 @@ namespace TruckBrasil.Environment
             {
                 m_loadingProgress = 1f;
                 m_loadingStatus = "Posicionando caminhao na rodovia...";
-                // Faz um último Raycast exato no ponto confirmado para máxima precisão de altura
                 if (TryFindRealRoadPointSpiral(out Vector3 refined))
                 {
                     confirmedGround = refined;
                 }
 
-                m_lastSafeLandingPos = confirmedGround + Vector3.up * 0.55f;
-                m_lastSafeLandingRot = targetRot;
-                PlaceVehiclePair(m_lastSafeLandingPos, m_lastSafeLandingRot, false);
-                yield return new WaitForSeconds(0.25f);
+                m_lastValidGroundY = confirmedGround.y;
+                // Mantem gravidade desligada no Cesium 3D porque o GroundClamping controla a altura exata na pista real!
+                SetVehiclesGravity(false);
+                PlaceVehiclePair(confirmedGround + Vector3.up * 0.12f, targetRot, false);
+                m_cesiumGroundClampActive = true;
+
+                yield return new WaitForSeconds(0.2f);
                 m_isLoadingTiles = false;
                 m_landingCoroutine = null;
             }
             else
             {
-                // Sem resposta/colisor (ex: sem internet) -> volta limpo para o modo offline sem travar em loop!
                 Debug.LogWarning($"[TruckBrasil] Nao foi possivel localizar solo 3D em {loc.DisplayName}. Voltando ao modo offline.");
                 m_landingCoroutine = null;
                 SwitchToOfflineMode();
             }
         }
 
+        private bool TrySampleGroundAt(float x, float z, float startY, float maxDistance, out float groundY)
+        {
+            Vector3 origin = new Vector3(x, startY, z);
+            RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, maxDistance);
+            float highestY = float.NegativeInfinity;
+            bool found = false;
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Transform hitT = hits[i].transform;
+                if (m_truck != null && (hitT == m_truck.transform || hitT.IsChildOf(m_truck.transform))) continue;
+                if (m_trailerRb != null && (hitT == m_trailerRb.transform || hitT.IsChildOf(m_trailerRb.transform))) continue;
+
+                if (hits[i].point.y > highestY)
+                {
+                    highestY = hits[i].point.y;
+                    found = true;
+                }
+            }
+
+            groundY = found ? highestY : 0f;
+            return found;
+        }
+
         private bool TryFindRealRoadPointSpiral(out Vector3 bestPoint)
         {
-            // Testa o centro (0,0) e um anel próximo para evitar cair em frestas de tiles
             Vector2[] offsets =
             {
                 Vector2.zero,
@@ -344,46 +395,43 @@ namespace TruckBrasil.Environment
             bestPoint = Vector3.zero;
             for (int o = 0; o < offsets.Length; o++)
             {
-                Vector3 origin = new Vector3(offsets[o].x, 800f, offsets[o].y);
-                RaycastHit[] hits = Physics.RaycastAll(origin, Vector3.down, 2000f);
-                float highestY = float.NegativeInfinity;
-                bool found = false;
-
-                for (int i = 0; i < hits.Length; i++)
+                if (TrySampleGroundAt(offsets[o].x, offsets[o].y, 800f, 2000f, out float y))
                 {
-                    Transform hitT = hits[i].transform;
-                    if (m_truck != null && (hitT == m_truck.transform || hitT.IsChildOf(m_truck.transform))) continue;
-                    if (m_trailerRb != null && (hitT == m_trailerRb.transform || hitT.IsChildOf(m_trailerRb.transform))) continue;
-
-                    if (hits[i].point.y > highestY)
-                    {
-                        highestY = hits[i].point.y;
-                        bestPoint = hits[i].point;
-                        found = true;
-                    }
+                    bestPoint = new Vector3(offsets[o].x, y, offsets[o].y);
+                    return true;
                 }
-
-                if (found) return true;
             }
 
             return false;
+        }
+
+        private void SetVehiclesGravity(bool useGravity)
+        {
+            if (m_truckRb != null) m_truckRb.useGravity = useGravity;
+            if (m_trailerRb != null) m_trailerRb.useGravity = useGravity;
         }
 
         private void PlaceVehiclePair(Vector3 truckPos, Quaternion truckRot, bool kinematic)
         {
             if (m_truckRb != null)
             {
+                if (!m_truckRb.isKinematic)
+                {
+                    m_truckRb.linearVelocity = Vector3.zero;
+                    m_truckRb.angularVelocity = Vector3.zero;
+                }
                 m_truckRb.isKinematic = true;
-                m_truckRb.linearVelocity = Vector3.zero;
-                m_truckRb.angularVelocity = Vector3.zero;
                 m_truckRb.transform.SetPositionAndRotation(truckPos, truckRot);
             }
 
             if (m_trailerRb != null)
             {
+                if (!m_trailerRb.isKinematic)
+                {
+                    m_trailerRb.linearVelocity = Vector3.zero;
+                    m_trailerRb.angularVelocity = Vector3.zero;
+                }
                 m_trailerRb.isKinematic = true;
-                m_trailerRb.linearVelocity = Vector3.zero;
-                m_trailerRb.angularVelocity = Vector3.zero;
                 Vector3 trailerPos = truckPos - (truckRot * Vector3.forward) * 7.25f;
                 m_trailerRb.transform.SetPositionAndRotation(trailerPos, truckRot);
             }
