@@ -58,6 +58,10 @@ namespace TruckBrasil.Editor
             Material matAmberLight = CreateEmissiveUrpMat("Truck_AmberMarker", new Color(1.0f, 0.62f, 0.08f), new Color(1.0f, 0.55f, 0.05f) * 1.6f);
             Material matBrakeLight = CreateEmissiveUrpMat("Truck_BrakeLight", new Color(0.85f, 0.08f, 0.06f), new Color(0.85f, 0.05f, 0.04f) * 1.4f);
             Material matPlateBlue = CreateUrpMat("Truck_MercosulBlue", new Color(0.05f, 0.22f, 0.65f), 0.1f, 0.4f);
+            Material matTrailerWhite = CreateUrpMat("Trailer_WhiteMetallic", new Color(0.92f, 0.93f, 0.95f), 0.28f, 0.72f);
+            Material matBrazilGreen = CreateUrpMat("Trailer_BrazilGreen", new Color(0.04f, 0.52f, 0.24f), 0.35f, 0.65f);
+            Material matDashDark = CreateUrpMat("Truck_DashInterior", new Color(0.10f, 0.11f, 0.13f), 0.15f, 0.30f);
+            Material matDashGlow = CreateEmissiveUrpMat("Truck_DashGlow", new Color(0.12f, 0.78f, 0.96f), new Color(0.12f, 0.78f, 0.96f) * 1.4f);
 
             // Skyboxes from HDRI assets
             Material skyDay = CreateSkyboxMat("Skybox_Day", "Assets/Art/Environment/HDRI/day.hdr", 1.15f);
@@ -107,6 +111,16 @@ namespace TruckBrasil.Editor
             hwSo.FindProperty("m_signGreenMaterial").objectReferenceValue = matSignGreen;
             hwSo.ApplyModifiedPropertiesWithoutUndo();
 
+            // 2b. Procedural Brazilian Highway AI Traffic
+            GameObject trafficObj = new GameObject("Highway_AI_Traffic");
+            HighwayTrafficManager trafficMgr = trafficObj.AddComponent<HighwayTrafficManager>();
+            SerializedObject trSo = new SerializedObject(trafficMgr);
+            trSo.FindProperty("m_glassMaterial").objectReferenceValue = matGlass;
+            trSo.FindProperty("m_tireMaterial").objectReferenceValue = matTire;
+            trSo.FindProperty("m_headlightMaterial").objectReferenceValue = matHeadlight;
+            trSo.FindProperty("m_taillightMaterial").objectReferenceValue = matBrakeLight;
+            trSo.ApplyModifiedPropertiesWithoutUndo();
+
             // 3. Detailed 6x4 Brazilian Cabover Heavy Truck
             GameObject truckObj = new GameObject("Truck_Cabover_6x4");
             truckObj.transform.position = new Vector3(2.8f, 0.12f, 0f); // Right lane of BR-116
@@ -151,20 +165,49 @@ namespace TruckBrasil.Editor
             CreateVisualPart(visualRoot, "Rail_Right", PrimitiveType.Cube, new Vector3(0.22f, 0.35f, 8.1f), new Vector3(0.55f, 0.72f, 0f), matChassis);
             CreateVisualPart(visualRoot, "Chassis_Deck", PrimitiveType.Cube, new Vector3(1.55f, 0.16f, 7.6f), new Vector3(0f, 0.92f, -0.1f), matChassis);
 
-            // Cab main body & sleeper high-roof
+            // Cab main lower body + open-cockpit upper cab walls (so Cab camera sees cleanly out the windshield!)
             CreateVisualPart(visualRoot, "Cab_Lower", PrimitiveType.Cube, new Vector3(2.44f, 1.35f, 2.95f), new Vector3(0f, 1.65f, 2.45f), matCabPaint);
-            CreateVisualPart(visualRoot, "Cab_Upper", PrimitiveType.Cube, new Vector3(2.40f, 1.35f, 2.85f), new Vector3(0f, 2.85f, 2.38f), matCabPaint);
-            CreateVisualPart(visualRoot, "Cab_RoofSpoiler", PrimitiveType.Cube, new Vector3(2.34f, 0.55f, 1.65f), new Vector3(0f, 3.68f, 1.85f), matCabPaint, Quaternion.Euler(-14f, 0f, 0f));
+            // Back sleeper wall & roof panel
+            CreateVisualPart(visualRoot, "Cab_BackWall", PrimitiveType.Cube, new Vector3(2.40f, 1.40f, 0.75f), new Vector3(0f, 2.86f, 1.35f), matCabPaint);
+            CreateVisualPart(visualRoot, "Cab_Roof", PrimitiveType.Cube, new Vector3(2.40f, 0.16f, 2.85f), new Vector3(0f, 3.50f, 2.38f), matCabPaint);
+            // Left & right A-pillars + upper door frames
+            CreateVisualPart(visualRoot, "Cab_Pillar_FL", PrimitiveType.Cube, new Vector3(0.16f, 1.28f, 0.18f), new Vector3(-1.12f, 2.86f, 3.74f), matCabPaint);
+            CreateVisualPart(visualRoot, "Cab_Pillar_FR", PrimitiveType.Cube, new Vector3(0.16f, 1.28f, 0.18f), new Vector3(1.12f, 2.86f, 3.74f), matCabPaint);
+            CreateVisualPart(visualRoot, "Cab_SideRear_L", PrimitiveType.Cube, new Vector3(0.14f, 1.28f, 1.05f), new Vector3(-1.14f, 2.86f, 1.95f), matCabPaint);
+            CreateVisualPart(visualRoot, "Cab_SideRear_R", PrimitiveType.Cube, new Vector3(0.14f, 1.28f, 1.05f), new Vector3(1.14f, 2.86f, 1.95f), matCabPaint);
+            CreateVisualPart(visualRoot, "Cab_RoofSpoiler", PrimitiveType.Cube, new Vector3(2.34f, 0.55f, 1.65f), new Vector3(0f, 3.72f, 1.85f), matCabPaint, Quaternion.Euler(-14f, 0f, 0f));
+
+            // Detailed 3D Cab Cockpit Interior (visible in CameraMode.Cab!)
+            CreateVisualPart(visualRoot, "Interior_Dashboard", PrimitiveType.Cube, new Vector3(2.16f, 0.42f, 0.65f), new Vector3(0f, 2.28f, 3.45f), matDashDark);
+            CreateVisualPart(visualRoot, "Interior_GaugeScreen", PrimitiveType.Cube, new Vector3(0.55f, 0.18f, 0.04f), new Vector3(-0.52f, 2.48f, 3.24f), matDashGlow, Quaternion.Euler(-18f, 0f, 0f));
+            CreateVisualPart(visualRoot, "Interior_CenterConsole", PrimitiveType.Cube, new Vector3(0.45f, 0.35f, 0.48f), new Vector3(0.08f, 2.25f, 3.32f), matGrillDark);
+            CreateVisualPart(visualRoot, "Interior_SteerColumn", PrimitiveType.Cylinder, new Vector3(0.11f, 0.30f, 0.11f), new Vector3(-0.52f, 2.34f, 3.16f), matChassis, Quaternion.Euler(64f, 0f, 0f));
+
+            // Animated 3D Steering Wheel (rotates with player steering!)
+            GameObject steerWheelPivot = new GameObject("SteeringWheel_Pivot");
+            steerWheelPivot.transform.SetParent(visualRoot, false);
+            steerWheelPivot.transform.localPosition = new Vector3(-0.52f, 2.44f, 3.04f);
+            steerWheelPivot.transform.localRotation = Quaternion.Euler(26f, 0f, 0f);
+            CreateVisualPart(steerWheelPivot.transform, "Wheel_Hub", PrimitiveType.Cylinder, new Vector3(0.14f, 0.04f, 0.14f), Vector3.zero, matDashDark, Quaternion.Euler(90f, 0f, 0f));
+            CreateVisualPart(steerWheelPivot.transform, "Wheel_SpokeH", PrimitiveType.Cube, new Vector3(0.42f, 0.045f, 0.03f), Vector3.zero, matChrome);
+            CreateVisualPart(steerWheelPivot.transform, "Wheel_SpokeV", PrimitiveType.Cube, new Vector3(0.045f, 0.22f, 0.03f), new Vector3(0f, -0.10f, 0f), matChrome);
+            // Octagonal steering rim segments
+            for (int seg = 0; seg < 8; seg++)
+            {
+                float ang = seg * 45f;
+                float rad = ang * Mathf.Deg2Rad;
+                Vector3 pos = new Vector3(Mathf.Cos(rad) * 0.22f, Mathf.Sin(rad) * 0.22f, 0f);
+                CreateVisualPart(steerWheelPivot.transform, $"Rim_{seg}", PrimitiveType.Cube, new Vector3(0.045f, 0.19f, 0.045f), pos, matDashDark, Quaternion.Euler(0f, 0f, ang));
+            }
 
             // Brazilian gold-silver side accent stripes
             CreateVisualPart(visualRoot, "Stripe_Left", PrimitiveType.Cube, new Vector3(0.04f, 0.16f, 2.88f), new Vector3(-1.225f, 1.85f, 2.45f), matCabAccent);
             CreateVisualPart(visualRoot, "Stripe_Right", PrimitiveType.Cube, new Vector3(0.04f, 0.16f, 2.88f), new Vector3(1.225f, 1.85f, 2.45f), matCabAccent);
 
-            // Windshield & side windows
-            CreateVisualPart(visualRoot, "Windshield", PrimitiveType.Cube, new Vector3(2.18f, 0.92f, 0.08f), new Vector3(0f, 2.78f, 3.82f), matGlass, Quaternion.Euler(-7f, 0f, 0f));
-            CreateVisualPart(visualRoot, "Window_Left", PrimitiveType.Cube, new Vector3(0.06f, 0.82f, 1.25f), new Vector3(-1.20f, 2.72f, 2.92f), matGlass);
-            CreateVisualPart(visualRoot, "Window_Right", PrimitiveType.Cube, new Vector3(0.06f, 0.82f, 1.25f), new Vector3(1.20f, 2.72f, 2.92f), matGlass);
-            CreateVisualPart(visualRoot, "SunVisor", PrimitiveType.Cube, new Vector3(2.38f, 0.24f, 0.32f), new Vector3(0f, 3.36f, 3.92f), matGrillDark, Quaternion.Euler(14f, 0f, 0f));
+            // Roof air horns + sun visor (clear windshield opening so Cab view has unobstructed road visibility)
+            CreateVisualPart(visualRoot, "AirHorn_L", PrimitiveType.Cylinder, new Vector3(0.10f, 0.35f, 0.10f), new Vector3(-0.72f, 3.64f, 3.35f), matChrome, Quaternion.Euler(90f, 0f, 0f));
+            CreateVisualPart(visualRoot, "AirHorn_R", PrimitiveType.Cylinder, new Vector3(0.10f, 0.35f, 0.10f), new Vector3(0.72f, 3.64f, 3.35f), matChrome, Quaternion.Euler(90f, 0f, 0f));
+            CreateVisualPart(visualRoot, "SunVisor", PrimitiveType.Cube, new Vector3(2.38f, 0.22f, 0.32f), new Vector3(0f, 3.44f, 3.92f), matGrillDark, Quaternion.Euler(14f, 0f, 0f));
 
             // Multi-slat dark chrome Scania/Volvo-style front grille
             CreateVisualPart(visualRoot, "Grill_Back", PrimitiveType.Cube, new Vector3(1.88f, 1.12f, 0.10f), new Vector3(0f, 1.68f, 3.92f), matGrillDark);
@@ -221,12 +264,85 @@ namespace TruckBrasil.Editor
             Transform wr2L = CreateDetailedWheel(visualRoot, "Wheel_Rear2L", new Vector3(-1.18f, 0.56f, -2.95f), 0.52f, matTire, matChrome, matChassis);
             Transform wr2R = CreateDetailedWheel(visualRoot, "Wheel_Rear2R", new Vector3(1.18f, 0.56f, -2.95f), 0.52f, matTire, matChrome, matChassis);
 
-            // Wire wheels & lights to TruckVehicleController
+            // 3b. Articulated 3-Axle Brazilian Semi-Trailer (Carreta Baú) coupled to Fifth Wheel
+            GameObject trailerObj = new GameObject("Trailer_Bau_3Eixos");
+            trailerObj.transform.position = truckObj.transform.position + new Vector3(0f, 0f, -7.25f);
+            Rigidbody trailerRb = trailerObj.AddComponent<Rigidbody>();
+            trailerRb.mass = 6500f;
+            trailerRb.linearDamping = 0.05f;
+            trailerRb.angularDamping = 2.5f;
+            trailerRb.interpolation = RigidbodyInterpolation.Interpolate;
+            trailerRb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            trailerRb.constraints = RigidbodyConstraints.FreezeRotationZ;
+
+            BoxCollider trailerCollider = trailerObj.AddComponent<BoxCollider>();
+            trailerCollider.center = new Vector3(0f, 1.98f, 0f);
+            trailerCollider.size = new Vector3(2.50f, 3.88f, 11.4f);
+            trailerCollider.sharedMaterial = slideMat;
+
+            // Articulated Fifth-Wheel Hinge (free Y-axis yaw for realistic turns!)
+            ConfigurableJoint hitch = trailerObj.AddComponent<ConfigurableJoint>();
+            hitch.connectedBody = rb;
+            hitch.autoConfigureConnectedAnchor = false;
+            hitch.anchor = new Vector3(0f, 1.15f, 5.10f);
+            hitch.connectedAnchor = new Vector3(0f, 1.15f, -2.15f);
+            hitch.xMotion = ConfigurableJointMotion.Locked;
+            hitch.yMotion = ConfigurableJointMotion.Locked;
+            hitch.zMotion = ConfigurableJointMotion.Locked;
+            hitch.angularXMotion = ConfigurableJointMotion.Limited;
+            hitch.angularYMotion = ConfigurableJointMotion.Limited;
+            hitch.angularZMotion = ConfigurableJointMotion.Locked;
+            SoftJointLimit yawLimit = new SoftJointLimit { limit = 68f };
+            hitch.angularYLimit = yawLimit;
+            SoftJointLimit pitchLimit = new SoftJointLimit { limit = 12f };
+            hitch.lowAngularXLimit = new SoftJointLimit { limit = -12f };
+            hitch.highAngularXLimit = pitchLimit;
+            hitch.enableCollision = false;
+
+            Transform tVis = new GameObject("TrailerVisuals").transform;
+            tVis.SetParent(trailerObj.transform, false);
+
+            // Trailer chassis frame & white metallic cargo box
+            CreateVisualPart(tVis, "Trailer_Chassis", PrimitiveType.Cube, new Vector3(1.85f, 0.34f, 11.2f), new Vector3(0f, 1.12f, 0f), matChassis);
+            CreateVisualPart(tVis, "Trailer_CargoBox", PrimitiveType.Cube, new Vector3(2.52f, 2.75f, 11.4f), new Vector3(0f, 2.66f, 0f), matTrailerWhite);
+            // Brazilian Green / Gold / Blue side livery stripes
+            CreateVisualPart(tVis, "Livery_Green_L", PrimitiveType.Cube, new Vector3(0.04f, 0.24f, 10.8f), new Vector3(-1.265f, 2.45f, 0f), matBrazilGreen);
+            CreateVisualPart(tVis, "Livery_Gold_L", PrimitiveType.Cube, new Vector3(0.04f, 0.14f, 10.8f), new Vector3(-1.265f, 2.22f, 0f), matCabAccent);
+            CreateVisualPart(tVis, "Livery_Blue_L", PrimitiveType.Cube, new Vector3(0.04f, 0.18f, 10.8f), new Vector3(-1.265f, 2.02f, 0f), matCabPaint);
+            CreateVisualPart(tVis, "Livery_Green_R", PrimitiveType.Cube, new Vector3(0.04f, 0.24f, 10.8f), new Vector3(1.265f, 2.45f, 0f), matBrazilGreen);
+            CreateVisualPart(tVis, "Livery_Gold_R", PrimitiveType.Cube, new Vector3(0.04f, 0.14f, 10.8f), new Vector3(1.265f, 2.22f, 0f), matCabAccent);
+            CreateVisualPart(tVis, "Livery_Blue_R", PrimitiveType.Cube, new Vector3(0.04f, 0.18f, 10.8f), new Vector3(1.265f, 2.02f, 0f), matCabPaint);
+
+            // Rear doors chrome locking bars, reflective safety bumper, side underrun bars, landing legs
+            CreateVisualPart(tVis, "RearDoor_Bar1", PrimitiveType.Cylinder, new Vector3(0.05f, 1.32f, 0.05f), new Vector3(-0.35f, 2.66f, -5.73f), matChrome);
+            CreateVisualPart(tVis, "RearDoor_Bar2", PrimitiveType.Cylinder, new Vector3(0.05f, 1.32f, 0.05f), new Vector3(0.35f, 2.66f, -5.73f), matChrome);
+            CreateVisualPart(tVis, "SideGuard_L", PrimitiveType.Cube, new Vector3(0.08f, 0.28f, 4.6f), new Vector3(-1.20f, 0.78f, 0.8f), matChrome);
+            CreateVisualPart(tVis, "SideGuard_R", PrimitiveType.Cube, new Vector3(0.08f, 0.28f, 4.6f), new Vector3(1.20f, 0.78f, 0.8f), matChrome);
+            CreateVisualPart(tVis, "LandingLeg_L", PrimitiveType.Cube, new Vector3(0.14f, 0.65f, 0.14f), new Vector3(-0.92f, 0.82f, 3.6f), matChassis);
+            CreateVisualPart(tVis, "LandingLeg_R", PrimitiveType.Cube, new Vector3(0.14f, 0.65f, 0.14f), new Vector3(0.92f, 0.82f, 3.6f), matChassis);
+            CreateVisualPart(tVis, "Trailer_RearBumper", PrimitiveType.Cube, new Vector3(2.44f, 0.22f, 0.16f), new Vector3(0f, 0.62f, -5.74f), matWhiteLine);
+            CreateVisualPart(tVis, "Trailer_TopMarker_L", PrimitiveType.Cube, new Vector3(0.16f, 0.10f, 0.08f), new Vector3(-1.12f, 3.92f, -5.72f), matBrakeLight);
+            CreateVisualPart(tVis, "Trailer_TopMarker_R", PrimitiveType.Cube, new Vector3(0.16f, 0.10f, 0.08f), new Vector3(1.12f, 3.92f, -5.72f), matBrakeLight);
+
+            Renderer tBrakeL = CreateVisualPart(tVis, "Trailer_BrakeL", PrimitiveType.Cube, new Vector3(0.46f, 0.18f, 0.08f), new Vector3(-0.92f, 0.96f, -5.73f), matBrakeLight).GetComponent<Renderer>();
+            Renderer tBrakeR = CreateVisualPart(tVis, "Trailer_BrakeR", PrimitiveType.Cube, new Vector3(0.46f, 0.18f, 0.08f), new Vector3(0.92f, 0.96f, -5.73f), matBrakeLight).GetComponent<Renderer>();
+
+            // 3 Rear Trailer Axles (6 detailed wheels)
+            Transform tw1L = CreateDetailedWheel(tVis, "TrailerWheel_1L", new Vector3(-1.18f, 0.56f, -2.35f), 0.50f, matTire, matChrome, matChassis);
+            Transform tw1R = CreateDetailedWheel(tVis, "TrailerWheel_1R", new Vector3(1.18f, 0.56f, -2.35f), 0.50f, matTire, matChrome, matChassis);
+            Transform tw2L = CreateDetailedWheel(tVis, "TrailerWheel_2L", new Vector3(-1.18f, 0.56f, -3.65f), 0.50f, matTire, matChrome, matChassis);
+            Transform tw2R = CreateDetailedWheel(tVis, "TrailerWheel_2R", new Vector3(1.18f, 0.56f, -3.65f), 0.50f, matTire, matChrome, matChassis);
+            Transform tw3L = CreateDetailedWheel(tVis, "TrailerWheel_3L", new Vector3(-1.18f, 0.56f, -4.95f), 0.50f, matTire, matChrome, matChassis);
+            Transform tw3R = CreateDetailedWheel(tVis, "TrailerWheel_3R", new Vector3(1.18f, 0.56f, -4.95f), 0.50f, matTire, matChrome, matChassis);
+
+            // Wire wheels, steering wheel & lights to TruckVehicleController
             SerializedObject truckSo = new SerializedObject(truckController);
             SetObjectArray(truckSo.FindProperty("m_frontWheels"), new Object[] { wfL, wfR });
             SetObjectArray(truckSo.FindProperty("m_rearWheels"), new Object[] { wr1L, wr1R, wr2L, wr2R });
+            SetObjectArray(truckSo.FindProperty("m_trailerWheels"), new Object[] { tw1L, tw1R, tw2L, tw2R, tw3L, tw3R });
+            truckSo.FindProperty("m_steeringWheelVisual").objectReferenceValue = steerWheelPivot.transform;
             SetObjectArray(truckSo.FindProperty("m_headlights"), new Object[] { spotL, spotR });
-            SetObjectArray(truckSo.FindProperty("m_brakeLightRenderers"), new Object[] { brakeL, brakeR });
+            SetObjectArray(truckSo.FindProperty("m_brakeLightRenderers"), new Object[] { brakeL, brakeR, tBrakeL, tBrakeR });
             truckSo.ApplyModifiedPropertiesWithoutUndo();
 
             // 4. Main Camera & Smooth Cinematic Camera Controller
@@ -285,6 +401,8 @@ namespace TruckBrasil.Editor
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-493f, -24f), new Vector2(210f, 58f), out Text steerLbl);
             Button audioBtn = CreatePillButton(canvasObj.transform, "AudioButton", "SOM: ON", glassPill,
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-718f, -24f), new Vector2(150f, 58f), out Text audioLbl);
+            Button routeBtn = CreatePillButton(canvasObj.transform, "RouteButton", "ROTA 3D", glassPill,
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-883f, -24f), new Vector2(150f, 58f), out Text routeLbl);
 
             // --- BOTTOM-CENTER DIGITAL INSTRUMENT CLUSTER ---
             GameObject cluster = CreatePanel(canvasObj.transform, "InstrumentCluster", glassDark,
@@ -372,10 +490,12 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_timeButton").objectReferenceValue = timeBtn;
             hudSo.FindProperty("m_steeringModeButton").objectReferenceValue = steerBtn;
             hudSo.FindProperty("m_audioButton").objectReferenceValue = audioBtn;
+            hudSo.FindProperty("m_routeButton").objectReferenceValue = routeBtn;
             hudSo.FindProperty("m_cameraButtonLabel").objectReferenceValue = camLbl;
             hudSo.FindProperty("m_timeButtonLabel").objectReferenceValue = timeLbl;
             hudSo.FindProperty("m_steeringButtonLabel").objectReferenceValue = steerLbl;
             hudSo.FindProperty("m_audioButtonLabel").objectReferenceValue = audioLbl;
+            hudSo.FindProperty("m_routeButtonLabel").objectReferenceValue = routeLbl;
             hudSo.FindProperty("m_steerLeftButton").objectReferenceValue = steerLeft;
             hudSo.FindProperty("m_steerRightButton").objectReferenceValue = steerRight;
             hudSo.FindProperty("m_gasPedalButton").objectReferenceValue = gasPedal;

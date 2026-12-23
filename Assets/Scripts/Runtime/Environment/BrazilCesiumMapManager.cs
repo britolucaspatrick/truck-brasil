@@ -31,6 +31,9 @@ namespace TruckBrasil.Environment
     {
         [SerializeField] private BrazilHighwayPreset m_activePreset = BrazilHighwayPreset.BR116_SerraDasAraras;
 
+        public BrazilHighwayPreset ActivePreset => m_activePreset;
+        public string ActiveDisplayName => GetLocation(m_activePreset).DisplayName;
+
         public static BrazilMapLocation GetLocation(BrazilHighwayPreset preset) => preset switch
         {
             BrazilHighwayPreset.BR116_SerraDasAraras => new BrazilMapLocation

@@ -26,6 +26,8 @@ namespace TruckBrasil.Vehicle
         [Header("Visual Wheels & Lights (Optional)")]
         [SerializeField] private Transform[] m_frontWheels;
         [SerializeField] private Transform[] m_rearWheels;
+        [SerializeField] private Transform[] m_trailerWheels;
+        [SerializeField] private Transform m_steeringWheelVisual;
         [SerializeField] private Light[] m_headlights;
         [SerializeField] private Renderer[] m_brakeLightRenderers;
 
@@ -43,6 +45,7 @@ namespace TruckBrasil.Vehicle
         private Vector3 m_lastPosition;
 
         public float DistanceKm => m_distanceTraveledMeters * 0.001f;
+        public float NormalizedSpeed => Mathf.Clamp01(Mathf.Abs(m_currentSpeedKmh) / Mathf.Max(m_maxSpeedKmh, 1f));
 
         public TruckTelemetry Telemetry => new TruckTelemetry
         {
@@ -243,6 +246,23 @@ namespace TruckBrasil.Vehicle
                         m_rearWheels[i].localRotation = Quaternion.Euler(m_wheelSpinAngle, 0f, 0f);
                     }
                 }
+            }
+
+            if (m_trailerWheels != null)
+            {
+                for (int i = 0; i < m_trailerWheels.Length; i++)
+                {
+                    if (m_trailerWheels[i] != null)
+                    {
+                        m_trailerWheels[i].localRotation = Quaternion.Euler(m_wheelSpinAngle, 0f, 0f);
+                    }
+                }
+            }
+
+            if (m_steeringWheelVisual != null)
+            {
+                // Realistic multi-turn truck steering wheel animation
+                m_steeringWheelVisual.localRotation = Quaternion.Euler(26f, 0f, -steeringInput * 360f);
             }
 
             if (m_brakeLightRenderers != null)

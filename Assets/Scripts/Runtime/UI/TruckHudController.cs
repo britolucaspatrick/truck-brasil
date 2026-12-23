@@ -14,6 +14,7 @@ namespace TruckBrasil.UI
         [SerializeField] private TruckVehicleController m_truckController;
         [SerializeField] private TruckCameraController m_cameraController;
         [SerializeField] private TimeOfDayManager m_timeOfDayManager;
+        [SerializeField] private BrazilCesiumMapManager m_cesiumMapManager;
 
         [Header("Telemetry UI")]
         [SerializeField] private Text m_speedText;
@@ -32,10 +33,12 @@ namespace TruckBrasil.UI
         [SerializeField] private Button m_timeButton;
         [SerializeField] private Button m_steeringModeButton;
         [SerializeField] private Button m_audioButton;
+        [SerializeField] private Button m_routeButton;
         [SerializeField] private Text m_cameraButtonLabel;
         [SerializeField] private Text m_timeButtonLabel;
         [SerializeField] private Text m_steeringButtonLabel;
         [SerializeField] private Text m_audioButtonLabel;
+        [SerializeField] private Text m_routeButtonLabel;
 
         [Header("Touch Controls")]
         [SerializeField] private TouchHoldButton m_steerLeftButton;
@@ -50,6 +53,7 @@ namespace TruckBrasil.UI
             if (m_truckController == null) m_truckController = FindFirstObjectByType<TruckVehicleController>();
             if (m_cameraController == null) m_cameraController = FindFirstObjectByType<TruckCameraController>();
             if (m_timeOfDayManager == null) m_timeOfDayManager = FindFirstObjectByType<TimeOfDayManager>();
+            if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
 
             if (m_cameraButton != null)
             {
@@ -90,6 +94,19 @@ namespace TruckBrasil.UI
                 {
                     GamePreferences.AudioEnabled = !GamePreferences.AudioEnabled;
                     RefreshButtonLabels();
+                });
+            }
+
+            if (m_routeButton != null)
+            {
+                m_routeButton.onClick.AddListener(() =>
+                {
+                    if (m_cesiumMapManager == null) m_cesiumMapManager = FindFirstObjectByType<BrazilCesiumMapManager>();
+                    if (m_cesiumMapManager != null)
+                    {
+                        m_cesiumMapManager.NextPreset();
+                        RefreshButtonLabels();
+                    }
                 });
             }
 
@@ -135,6 +152,11 @@ namespace TruckBrasil.UI
             {
                 m_audioButtonLabel.text = GamePreferences.AudioEnabled ? "SOM: ON" : "SOM: OFF";
             }
+
+            if (m_routeButtonLabel != null)
+            {
+                m_routeButtonLabel.text = m_cesiumMapManager != null ? "ROTA 3D" : "BR-116";
+            }
         }
 
         private void Update()
@@ -174,7 +196,10 @@ namespace TruckBrasil.UI
 
             if (m_distanceText != null)
             {
-                m_distanceText.text = $"BR-116 SERRA DO MAR  |  KM {m_truckController.DistanceKm:0.0}";
+                string routeName = m_cesiumMapManager != null
+                    ? m_cesiumMapManager.ActiveDisplayName.ToUpperInvariant()
+                    : "BR-116 SERRA DO MAR";
+                m_distanceText.text = $"{routeName}  |  KM {m_truckController.DistanceKm:0.0}";
             }
 
             if (m_rpmBarFill != null)
