@@ -81,7 +81,29 @@ MonoBehaviour:
       - rid: 6219909206781984816
       - rid: 6219909206781984817
     m_RuntimeSettings:
-      m_List: []
+      m_List:
+      - rid: 6219909206781984771
+      - rid: 6219909206781984772
+      - rid: 6219909206781984773
+      - rid: 6219909206781984777
+      - rid: 6219909206781984781
+      - rid: 6219909206781984783
+      - rid: 6219909206781984784
+      - rid: 6219909206781984786
+      - rid: 6219909206781984788
+      - rid: 6219909206781984789
+      - rid: 6219909206781984790
+      - rid: 6219909206781984792
+      - rid: 6219909206781984797
+      - rid: 6219909206781984799
+      - rid: 6219909206781984806
+      - rid: 6219909206781984807
+      - rid: 6219909206781984809
+      - rid: 6219909206781984812
+      - rid: 6219909206781984813
+      - rid: 6219909206781984814
+      - rid: 6219909206781984815
+      - rid: 6219909206781984817
   m_AssetVersion: 14
   m_ObsoleteDefaultVolumeProfile: {fileID: 0}
   m_RenderingLayerNames:
@@ -109,7 +131,9 @@ MonoBehaviour:
       type: {class: Shadow2DGeometrySettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
       data:
         m_Version: 0
-        m_Generators: []
+        m_Generators:
+        - rid: 6219909223588823129
+        - rid: 6219909223588823130
         m_GeometryVersion: 0
     - rid: 6219909206781984772
       type: {class: URPLightFalloffSettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
@@ -535,3 +559,9 @@ MonoBehaviour:
       data:
         m_Version: 1
         m_UseBicubicLightmapSampling: 0
+    - rid: 6219909223588823129
+      type: {class: LegacyShadowGeometryGenerator, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
+      data: 
+    - rid: 6219909223588823130
+      type: {class: SoftShadowGeometryGenerator, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.2D.Runtime}
+      data: 

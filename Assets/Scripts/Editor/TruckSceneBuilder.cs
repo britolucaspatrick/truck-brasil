@@ -3,6 +3,8 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 using TruckBrasil.Vehicle;
@@ -24,6 +26,9 @@ namespace TruckBrasil.Editor
         {
             if (!Directory.Exists("Assets/Scenes")) Directory.CreateDirectory("Assets/Scenes");
             if (!Directory.Exists(MaterialsDir)) Directory.CreateDirectory(MaterialsDir);
+            if (!Directory.Exists("Assets/Settings")) Directory.CreateDirectory("Assets/Settings");
+
+            EnsureUrpPipelineConfigured();
 
             s_uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (s_uiFont == null) s_uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
@@ -232,6 +237,7 @@ namespace TruckBrasil.Editor
             cam.fieldOfView = 62f;
             cam.nearClipPlane = 0.25f;
             cam.farClipPlane = 650f;
+            camObj.AddComponent<UniversalAdditionalCameraData>();
             camObj.AddComponent<AudioListener>();
             TruckCameraController camController = camObj.AddComponent<TruckCameraController>();
 
@@ -377,6 +383,45 @@ namespace TruckBrasil.Editor
             hudSo.FindProperty("m_shiftUpButton").objectReferenceValue = shiftUpBtn;
             hudSo.FindProperty("m_shiftDownButton").objectReferenceValue = shiftDownBtn;
             hudSo.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void EnsureUrpPipelineConfigured()
+        {
+            const string rendererPath = "Assets/Settings/TruckBrasil_URP_Renderer.asset";
+            const string assetPath = "Assets/Settings/TruckBrasil_URP_Asset.asset";
+
+            UniversalRendererData rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+            if (rendererData == null)
+            {
+                rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+                AssetDatabase.CreateAsset(rendererData, rendererPath);
+            }
+
+            UniversalRenderPipelineAsset urpAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(assetPath);
+            if (urpAsset == null)
+            {
+                urpAsset = UniversalRenderPipelineAsset.Create(rendererData);
+                AssetDatabase.CreateAsset(urpAsset, assetPath);
+            }
+
+            urpAsset.supportsHDR = true;
+            urpAsset.msaaSampleCount = 4;
+            urpAsset.shadowDistance = 150f;
+            urpAsset.shadowCascadeCount = 2;
+            EditorUtility.SetDirty(urpAsset);
+            EditorUtility.SetDirty(rendererData);
+
+            GraphicsSettings.defaultRenderPipeline = urpAsset;
+
+            int originalQuality = QualitySettings.GetQualityLevel();
+            string[] names = QualitySettings.names;
+            for (int i = 0; i < names.Length; i++)
+            {
+                QualitySettings.SetQualityLevel(i, false);
+                QualitySettings.renderPipeline = urpAsset;
+            }
+            QualitySettings.SetQualityLevel(originalQuality, false);
+            AssetDatabase.SaveAssets();
         }
 
         private static Material CreateUrpMat(string assetName, Color color, float metallic, float smoothness)

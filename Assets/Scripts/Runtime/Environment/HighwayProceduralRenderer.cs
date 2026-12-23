@@ -22,10 +22,112 @@ namespace TruckBrasil.Environment
         [SerializeField] private float m_segmentLength = 8f;
         [SerializeField] private float m_roadWidth = 12.5f;
 
+        private Mesh m_sharedCubeMesh;
+        private Mesh m_sharedCylinderMesh;
+        private Mesh m_sharedConeMesh;
+
         private void Start()
         {
             EnsureFallbackMaterials();
+            BuildSharedPropMeshes();
             GenerateHighway();
+        }
+
+        private void BuildSharedPropMeshes()
+        {
+            m_sharedCubeMesh = CreateBoxMesh();
+            m_sharedCylinderMesh = CreateCylinderMesh(8);
+            m_sharedConeMesh = CreateConeMesh(8);
+        }
+
+        private GameObject CreatePropMeshObject(Transform parent, string name, Mesh mesh, Material mat, Vector3 localPos, Vector3 localScale)
+        {
+            GameObject obj = new GameObject(name);
+            obj.transform.SetParent(parent, false);
+            obj.transform.localPosition = localPos;
+            obj.transform.localScale = localScale;
+            obj.AddComponent<MeshFilter>().sharedMesh = mesh;
+            obj.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            return obj;
+        }
+
+        private static Mesh CreateBoxMesh()
+        {
+            Mesh m = new Mesh { name = "ProcBox" };
+            Vector3[] v =
+            {
+                // Front (-Z)
+                new(-0.5f,-0.5f,-0.5f), new(-0.5f, 0.5f,-0.5f), new( 0.5f, 0.5f,-0.5f), new( 0.5f,-0.5f,-0.5f),
+                // Back (+Z)
+                new( 0.5f,-0.5f, 0.5f), new( 0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), new(-0.5f,-0.5f, 0.5f),
+                // Left (-X)
+                new(-0.5f,-0.5f, 0.5f), new(-0.5f, 0.5f, 0.5f), new(-0.5f, 0.5f,-0.5f), new(-0.5f,-0.5f,-0.5f),
+                // Right (+X)
+                new( 0.5f,-0.5f,-0.5f), new( 0.5f, 0.5f,-0.5f), new( 0.5f, 0.5f, 0.5f), new( 0.5f,-0.5f, 0.5f),
+                // Top (+Y)
+                new(-0.5f, 0.5f,-0.5f), new(-0.5f, 0.5f, 0.5f), new( 0.5f, 0.5f, 0.5f), new( 0.5f, 0.5f,-0.5f),
+                // Bottom (-Y)
+                new(-0.5f,-0.5f, 0.5f), new(-0.5f,-0.5f,-0.5f), new( 0.5f,-0.5f,-0.5f), new( 0.5f,-0.5f, 0.5f)
+            };
+            int[] t = new int[36];
+            for (int f = 0; f < 6; f++)
+            {
+                int b = f * 4;
+                int ti = f * 6;
+                t[ti] = b; t[ti + 1] = b + 1; t[ti + 2] = b + 2;
+                t[ti + 3] = b; t[ti + 4] = b + 2; t[ti + 5] = b + 3;
+            }
+            m.vertices = v;
+            m.triangles = t;
+            m.RecalculateNormals();
+            return m;
+        }
+
+        private static Mesh CreateCylinderMesh(int sides)
+        {
+            Mesh m = new Mesh { name = "ProcCylinder" };
+            List<Vector3> verts = new List<Vector3>();
+            List<int> tris = new List<int>();
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                float x = Mathf.Cos(a) * 0.5f;
+                float z = Mathf.Sin(a) * 0.5f;
+                verts.Add(new Vector3(x, -0.5f, z));
+                verts.Add(new Vector3(x, 0.5f, z));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int b = i * 2;
+                tris.Add(b); tris.Add(b + 1); tris.Add(b + 3);
+                tris.Add(b); tris.Add(b + 3); tris.Add(b + 2);
+            }
+            m.SetVertices(verts);
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            return m;
+        }
+
+        private static Mesh CreateConeMesh(int sides)
+        {
+            Mesh m = new Mesh { name = "ProcCone" };
+            List<Vector3> verts = new List<Vector3> { new Vector3(0f, 0.5f, 0f) };
+            List<int> tris = new List<int>();
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(a) * 0.5f, -0.5f, Mathf.Sin(a) * 0.5f));
+            }
+            for (int i = 1; i <= sides; i++)
+            {
+                tris.Add(0);
+                tris.Add(i + 1);
+                tris.Add(i);
+            }
+            m.SetVertices(verts);
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            return m;
         }
 
         private void EnsureFallbackMaterials()
@@ -264,14 +366,9 @@ namespace TruckBrasil.Environment
             for (int i = 0; i < samples.Count; i += 2)
             {
                 SplineSample s = samples[i];
-                GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Destroy(post.GetComponent<Collider>());
-                post.name = "Post";
-                post.transform.SetParent(postsRoot.transform, false);
-                post.transform.position = s.Position + s.Right * (offset + sideSign * 0.08f) + Vector3.up * 0.42f;
+                GameObject post = CreatePropMeshObject(postsRoot.transform, "Post", m_sharedCubeMesh, m_guardrailMaterial,
+                    s.Position + s.Right * (offset + sideSign * 0.08f) + Vector3.up * 0.42f, new Vector3(0.1f, 0.85f, 0.1f));
                 post.transform.rotation = Quaternion.LookRotation(s.Forward, Vector3.up);
-                post.transform.localScale = new Vector3(0.1f, 0.85f, 0.1f);
-                post.GetComponent<Renderer>().sharedMaterial = m_guardrailMaterial;
             }
         }
 
@@ -291,8 +388,8 @@ namespace TruckBrasil.Environment
 
         private void BuildSerraTerrain(List<SplineSample> samples)
         {
-            // Build multi-strip undulating Serra do Mar hills on both sides of the highway
-            float[] offsets = { 0f, 3.5f, 14f, 36f, 75f, 130f };
+            // Keep lateral reach within curve radius so Serra hills stay smooth with zero self-intersection spikes
+            float[] offsets = { 0f, 3.2f, 11f, 24f, 44f };
             BuildTerrainSide(samples, -1f, offsets, "SerraTerrain_Left");
             BuildTerrainSide(samples, 1f, offsets, "SerraTerrain_Right");
         }
@@ -325,15 +422,15 @@ namespace TruckBrasil.Environment
                         float ridgeWave = Mathf.Cos(distS * 0.008f - sideSign * 1.2f) * 0.5f + 0.5f;
                         if (sideSign < 0f)
                         {
-                            // Rising Atlantic forest mountain slope
-                            yDelta = Mathf.Pow(distOut / 45f, 1.35f) * (12f + hillWave * 18f + ridgeWave * 10f) - 0.15f;
+                            // Smooth rising Atlantic forest mountain slope
+                            yDelta = Mathf.Pow(distOut / 44f, 1.3f) * (9f + hillWave * 8f + ridgeWave * 5f) - 0.15f;
                         }
                         else
                         {
-                            // Rolling Serra valley & distant hills
-                            float valleyDip = -Mathf.Sin(Mathf.Clamp01(distOut / 55f) * Mathf.PI) * (5f + hillWave * 6f);
-                            float farHill = Mathf.Max(0f, (distOut - 45f) / 85f) * (14f + ridgeWave * 16f);
-                            yDelta = valleyDip + farHill - 0.25f;
+                            // Gentle rolling Serra valley & hillside
+                            float valleyDip = -Mathf.Sin(Mathf.Clamp01(distOut / 32f) * Mathf.PI) * (3.5f + hillWave * 3f);
+                            float farHill = Mathf.Max(0f, (distOut - 22f) / 22f) * (6f + ridgeWave * 6f);
+                            yDelta = valleyDip + farHill - 0.2f;
                         }
                     }
 
@@ -427,29 +524,16 @@ namespace TruckBrasil.Environment
             tree.transform.position = position;
             tree.transform.localScale = Vector3.one * scale;
 
-            GameObject trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(trunk.GetComponent<Collider>());
-            trunk.transform.SetParent(tree.transform, false);
-            trunk.transform.localPosition = new Vector3(0f, 1.8f, 0f);
-            trunk.transform.localScale = new Vector3(0.42f, 1.8f, 0.42f);
-            trunk.GetComponent<Renderer>().sharedMaterial = m_trunkMaterial;
+            CreatePropMeshObject(tree.transform, "Trunk", m_sharedCylinderMesh, m_trunkMaterial,
+                new Vector3(0f, 1.6f, 0f), new Vector3(0.42f, 3.2f, 0.42f));
 
             Material leafMat = darkVariant ? m_foliageDarkMaterial : m_foliageMaterial;
 
-            // Layered tropical/Serra crown
-            GameObject crown1 = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(crown1.GetComponent<Collider>());
-            crown1.transform.SetParent(tree.transform, false);
-            crown1.transform.localPosition = new Vector3(0f, 4.2f, 0f);
-            crown1.transform.localScale = new Vector3(3.4f, 2.8f, 3.4f);
-            crown1.GetComponent<Renderer>().sharedMaterial = leafMat;
-
-            GameObject crown2 = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(crown2.GetComponent<Collider>());
-            crown2.transform.SetParent(tree.transform, false);
-            crown2.transform.localPosition = new Vector3(0.35f, 5.7f, -0.25f);
-            crown2.transform.localScale = new Vector3(2.3f, 2.1f, 2.3f);
-            crown2.GetComponent<Renderer>().sharedMaterial = leafMat;
+            // Layered Serra pine / Atlantic forest canopy
+            CreatePropMeshObject(tree.transform, "Crown1", m_sharedConeMesh, leafMat,
+                new Vector3(0f, 4.0f, 0f), new Vector3(3.6f, 3.4f, 3.6f));
+            CreatePropMeshObject(tree.transform, "Crown2", m_sharedConeMesh, leafMat,
+                new Vector3(0f, 5.8f, 0f), new Vector3(2.6f, 2.8f, 2.6f));
         }
 
         private void CreateHighwaySign(Transform parent, Vector3 position, Vector3 forward)
@@ -459,26 +543,12 @@ namespace TruckBrasil.Environment
             sign.transform.position = position;
             sign.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
 
-            GameObject pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(pole.GetComponent<Collider>());
-            pole.transform.SetParent(sign.transform, false);
-            pole.transform.localPosition = new Vector3(0f, 1.8f, 0f);
-            pole.transform.localScale = new Vector3(0.12f, 1.8f, 0.12f);
-            pole.GetComponent<Renderer>().sharedMaterial = m_guardrailMaterial;
-
-            GameObject board = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(board.GetComponent<Collider>());
-            board.transform.SetParent(sign.transform, false);
-            board.transform.localPosition = new Vector3(0f, 3.4f, 0f);
-            board.transform.localScale = new Vector3(2.4f, 1.15f, 0.08f);
-            board.GetComponent<Renderer>().sharedMaterial = m_signGreenMaterial;
-
-            GameObject border = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            Destroy(border.GetComponent<Collider>());
-            border.transform.SetParent(sign.transform, false);
-            border.transform.localPosition = new Vector3(0f, 3.4f, -0.045f);
-            border.transform.localScale = new Vector3(2.15f, 0.12f, 0.02f);
-            border.GetComponent<Renderer>().sharedMaterial = m_whiteLineMaterial;
+            CreatePropMeshObject(sign.transform, "Pole", m_sharedCylinderMesh, m_guardrailMaterial,
+                new Vector3(0f, 1.8f, 0f), new Vector3(0.12f, 3.6f, 0.12f));
+            CreatePropMeshObject(sign.transform, "Board", m_sharedCubeMesh, m_signGreenMaterial,
+                new Vector3(0f, 3.4f, 0f), new Vector3(2.4f, 1.15f, 0.08f));
+            CreatePropMeshObject(sign.transform, "Border", m_sharedCubeMesh, m_whiteLineMaterial,
+                new Vector3(0f, 3.4f, -0.045f), new Vector3(2.15f, 0.12f, 0.02f));
         }
     }
 }
